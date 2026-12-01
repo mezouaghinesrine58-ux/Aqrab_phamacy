@@ -21,6 +21,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -243,26 +246,31 @@ public class HomeFragment extends Fragment {
                 .get();
 
         Tasks.whenAllSuccess(task1, task2).addOnSuccessListener(results -> {
-            List<String> foundPhIds = new ArrayList<>();
+            Map<String, Integer> stockMap = new java.util.HashMap<>();
             for (Object res : results) {
                 com.google.firebase.firestore.QuerySnapshot snapshots = (com.google.firebase.firestore.QuerySnapshot) res;
                 for (QueryDocumentSnapshot doc : snapshots) {
                     // الحصول على معرف الصيدلية المالكة لهذا الدواء
                     if (doc.getReference().getParent().getParent() != null) {
                         String phId = doc.getReference().getParent().getParent().getId();
-                        if (!foundPhIds.contains(phId)) foundPhIds.add(phId);
+                        int qty = 0;
+                        Object qtyObj = doc.get("quantity");
+                        if (qtyObj != null) {
+                            try { qty = Integer.parseInt(qtyObj.toString().trim()); } catch (Exception ignored) {}
+                        }
+                        stockMap.put(phId, stockMap.getOrDefault(phId, 0) + qty);
                     }
                 }
             }
 
-            if (foundPhIds.isEmpty()) {
+            if (stockMap.isEmpty()) {
                 saveSearchHistory(query, 0);
                 showEmptyResults(getString(R.string.no_pharmacies_found) + query);
                 return;
             }
 
-            saveSearchHistory(query, foundPhIds.size());
-            fetchPharmacyDetails(foundPhIds);
+            saveSearchHistory(query, stockMap.size());
+            fetchPharmacyDetails(stockMap);
         }).addOnFailureListener(e -> {
             Log.e(TAG, "Search failed", e);
             Toast.makeText(getContext(), "Search failed", Toast.LENGTH_SHORT).show();
@@ -282,9 +290,9 @@ public class HomeFragment extends Fragment {
     }
 
     // جلب تفاصيل الصيدليات بناءً على المعرفات المستخرجة من البحث
-    private void fetchPharmacyDetails(List<String> ids) {
+    private void fetchPharmacyDetails(Map<String, Integer> stockMap) {
         List<Task<DocumentSnapshot>> tasks = new ArrayList<>();
-        for (String id : ids) {
+        for (String id : stockMap.keySet()) {
             tasks.add(db.collection("Pharmacies").document(id).get());
         }
 
@@ -294,7 +302,11 @@ public class HomeFragment extends Fragment {
                 DocumentSnapshot doc = (DocumentSnapshot) obj;
                 if (doc.exists()) {
                     PharmacyModel model = mapDocToPharmacy(doc);
-                    if (model != null) list.add(model);
+                    if (model != null) {
+                        Integer qty = stockMap.get(doc.getId());
+                        model.availableQuantity = (qty != null) ? qty : 0;
+                        list.add(model);
+                    }
                 }
             }
             // ترتيب الصيدليات حسب المسافة
@@ -541,8 +553,18 @@ public class HomeFragment extends Fragment {
             tvAddr.setText(ph.address != null ? ph.address : "No address info");
             tvDist.setText(String.format(Locale.getDefault(), "%.1f km", ph.distance));
 
-            // تحديد الحالة (مفتوح، مغلق، أو عدد الأدوية المتطابقة مع الوصفة)
-            if (ph.totalRequested > 0) {
+            // تحديد الحالة (متوفر بالمخزون للبحث عن دواء، مفتوح، مغلق، أو عدد الأدوية المتطابقة مع الوصفة)
+            if (ph.availableQuantity >= 0) {
+                if (ph.availableQuantity > 0) {
+                    tvStatus.setText(getString(R.string.in_stock_qty, ph.availableQuantity));
+                    tvStatus.setTextColor(Color.parseColor("#4CAF50"));
+                    tvStatus.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E8F5E9")));
+                } else {
+                    tvStatus.setText(getString(R.string.out_of_stock));
+                    tvStatus.setTextColor(Color.parseColor("#F44336"));
+                    tvStatus.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FFEBEE")));
+                }
+            } else if (ph.totalRequested > 0) {
                 String matchText = getString(R.string.matched) + " " + ph.matchedCount + "/" + ph.totalRequested;
                 tvStatus.setText(matchText);
                 if (ph.matchedCount == ph.totalRequested) {
@@ -640,9 +662,66 @@ public class HomeFragment extends Fragment {
                     LayoutInflater inf = LayoutInflater.from(getContext());
                     for (DocumentSnapshot doc : list) {
                         View v = inf.inflate(R.layout.item_notification, container, false);
-                        ((TextView)v.findViewById(R.id.tv_notif_title)).setText(doc.getString("title"));
-                        ((TextView)v.findViewById(R.id.tv_notif_message)).setText(doc.getString("message"));
-                        
+                        String notifType = doc.getString("type");
+                        String rawTitle = doc.getString("title");
+                        String rawMessage = doc.getString("message");
+                        String phName = doc.getString("pharmacyName");
+                        if (phName == null || phName.isEmpty()) phName = getString(R.string.default_pharmacy_name);
+
+                        String medName = doc.getString("medicineName");
+                        if (medName == null || medName.isEmpty()) {
+                            if (rawMessage != null && rawMessage.contains("(") && rawMessage.contains(")")) {
+                                try {
+                                    int start = rawMessage.indexOf("(");
+                                    int end = rawMessage.indexOf(")");
+                                    if (end > start) {
+                                        medName = rawMessage.substring(start + 1, end).trim();
+                                    }
+                                } catch (Exception ignored) {}
+                            }
+                        }
+                        if (medName == null || medName.isEmpty()) medName = getString(R.string.default_requested_medicine);
+
+                        String displayTitle = rawTitle;
+                        String displayMessage = rawMessage;
+
+                        if ("reservation_confirmed".equalsIgnoreCase(notifType) || (rawTitle != null && rawTitle.contains("تأكيد"))) {
+                            displayTitle = getString(R.string.notif_confirmed_title);
+                            displayMessage = getString(R.string.notif_confirmed_msg, medName, phName);
+                        } else if ("reservation_completed".equalsIgnoreCase(notifType) || (rawTitle != null && rawTitle.contains("استلام"))) {
+                            displayTitle = getString(R.string.notif_completed_title);
+                            displayMessage = getString(R.string.notif_completed_msg, medName, phName);
+                        } else if ("reservation_rejected".equalsIgnoreCase(notifType) || (rawTitle != null && rawTitle.contains("رفض"))) {
+                            displayTitle = getString(R.string.notif_rejected_title);
+                            displayMessage = getString(R.string.notif_rejected_msg, medName, phName);
+                        } else if ("request_fulfilled".equalsIgnoreCase(notifType)) {
+                            displayTitle = "Medicine Available! 💊";
+                            displayMessage = "The medicine '" + medName + "' you requested is now available at '" + phName + "'.";
+                        }
+
+                        Long expiresAtObj = doc.getLong("expiresAt");
+                        if (expiresAtObj != null && expiresAtObj > 0) {
+                            long diff = expiresAtObj - System.currentTimeMillis();
+                            if (diff > 0) {
+                                long hours = diff / (3600 * 1000);
+                                long mins = (diff % (3600 * 1000)) / (60 * 1000);
+                                String timerText = getString(R.string.notif_remaining_time, hours, mins);
+                                displayMessage = (displayMessage != null ? displayMessage : "") + timerText;
+                            } else {
+                                displayMessage = (displayMessage != null ? displayMessage : "") + getString(R.string.notif_expired_notice);
+                            }
+                        }
+
+                        ((TextView)v.findViewById(R.id.tv_notif_title)).setText(displayTitle != null ? displayTitle : "");
+                        ((TextView)v.findViewById(R.id.tv_notif_message)).setText(displayMessage != null ? displayMessage : "");
+
+                        Long ts = doc.getLong("timestamp");
+                        TextView tvNotifTime = v.findViewById(R.id.tv_notif_time);
+                        if (tvNotifTime != null && ts != null) {
+                            SimpleDateFormat sdf = new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault());
+                            tvNotifTime.setText(sdf.format(new Date(ts)));
+                        }
+
                         String phId = doc.getString("pharmacyId");
                         if (phId != null && !phId.isEmpty()) {
                             setupPharmacyActionInNotif(v, phId);
@@ -1026,6 +1105,7 @@ public class HomeFragment extends Fragment {
         double latitude, longitude;
         int matchedCount = 0;
         int totalRequested = 0;
+        int availableQuantity = -1;
 
         PharmacyModel(String n, String a, String p, float dist, boolean open, String statusText, double lat, double lon, String ph, String desc, String id) {
             this.name = n; this.address = a; this.photoUrl = p; this.distance = dist;

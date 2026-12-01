@@ -249,6 +249,8 @@ public class PharmacyActivity extends AppCompatActivity {
                     intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                     startActivity(intent);
                     finish();
+                } else if (id == R.id.nav_reservations) {
+                    startActivity(new Intent(PharmacyActivity.this, PharmacyReservationsActivity.class));
                 } else if (id == R.id.nav_working_hours) {
                     startActivity(new Intent(PharmacyActivity.this, WorkingHoursActivity.class));
                 } else if (id == R.id.nav_profile) {
@@ -282,6 +284,11 @@ public class PharmacyActivity extends AppCompatActivity {
         LinearLayout btnSell = findViewById(R.id.ll_sell);
         if (btnSell != null) {
             btnSell.setOnClickListener(v -> startActivity(new Intent(PharmacyActivity.this, SellActivity.class)));
+        }
+
+        LinearLayout btnReservations = findViewById(R.id.ll_reservations);
+        if (btnReservations != null) {
+            btnReservations.setOnClickListener(v -> startActivity(new Intent(PharmacyActivity.this, PharmacyReservationsActivity.class)));
         }
 
         LinearLayout btnHistory = findViewById(R.id.ll_history);
@@ -382,6 +389,24 @@ public class PharmacyActivity extends AppCompatActivity {
                         }
 
                         String pharmacyId = queryDocumentSnapshots.getDocuments().get(0).getId();
+
+                        // Check pending reservations count
+                        db.collection("Reservations")
+                                .whereEqualTo("pharmacyId", pharmacyId)
+                                .whereEqualTo("status", "PENDING")
+                                .get()
+                                .addOnSuccessListener(resSnapshots -> {
+                                    int pendingCount = resSnapshots.size();
+                                    TextView badge = findViewById(R.id.tv_pending_reservations_badge);
+                                    if (badge != null) {
+                                        if (pendingCount > 0) {
+                                            badge.setText(String.valueOf(pendingCount));
+                                            badge.setVisibility(View.VISIBLE);
+                                        } else {
+                                            badge.setVisibility(View.GONE);
+                                        }
+                                    }
+                                });
 
                         db.collection("Pharmacies").document(pharmacyId)
                                 .collection("Inventory")

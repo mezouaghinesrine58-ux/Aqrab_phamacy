@@ -33,7 +33,6 @@
     <string name="directions">Directions</string>
     <string name="thinking">Thinking...</string>
     <string name="error_chat">Sorry, something went wrong. Please try again.</string>
-    <string name="gemini_api_key" translatable="false">AQ.Ab8RN6LAanv3Sa2cfhwO14nWid3t7Wb7smR_XYDgJ2v8eDLt7g</string>
 
     <!-- Navigation Drawer -->
     <string name="nav_dashboard">Dashboard</string>
@@ -112,6 +111,7 @@
     <string name="open_until">Open until %1$s</string>
     <string name="closed">Closed</string>
     <string name="matched">Matched</string>
+    <string name="in_stock_qty">Available: %1$d</string>
     <string name="reading_prescription">Reading prescription...</string>
     <string name="select_prescription">Select Prescription</string>
     <string name="take_photo">Take Photo</string>
@@ -231,4 +231,72 @@
     <string name="critical_stock_3">Critical Low Stock (3 or less)!</string>
     <string name="out_of_stock">Out of Stock!</string>
     <string name="edit">Edit</string>
+    <string name="change_username">Change User Name</string>
+    <string name="enter_new_username">Enter new user name</string>
+    <string name="username_updated">User name updated successfully</string>
+    <string name="update_failed">Update failed: %1$s</string>
+
+    <!-- Reservations -->
+    <string name="nav_reservations">Reservations</string>
+    <string name="reserve_medicine">Reserve Medicine</string>
+    <string name="reserve_now">Reserve</string>
+    <string name="reservation_dialog_title">Medicine Reservation</string>
+    <string name="full_name_id_card">Full Name (as on ID/Chifa card)</string>
+    <string name="phone_number_hint">Phone Number</string>
+    <string name="medicine_name_or_desc">Medicine Name / Details</string>
+    <string name="prescription_image_optional">Prescription Photo (Optional)</string>
+    <string name="attach_prescription">Attach Prescription Photo</string>
+    <string name="submit_reservation">Submit Reservation</string>
+    <string name="reservation_submitted_success">Reservation request submitted successfully! Awaiting pharmacy response.</string>
+    <string name="reservation_pending">Pending Response</string>
+    <string name="reservation_confirmed">Confirmed (48h Deadline)</string>
+    <string name="reservation_rejected">Rejected</string>
+    <string name="reservation_expired">Expired (48h Passed)</string>
+    <string name="reservation_completed">Completed</string>
+    <string name="pharmacy_reservations_title">Pharmacy Reservations</string>
+    <string name="confirm_reservation">Confirm Reservation</string>
+    <string name="reject_reservation">Reject Reservation</string>
+    <string name="mark_as_completed">Patient Received Medicine</string>
+    <string name="cancel_reservation">Cancel Reservation</string>
+    <string name="no_reservations_found">No reservations found</string>
+    <string name="enter_full_name_error">Please enter your full name as on your ID or Chifa card</string>
+    <string name="enter_phone_error">Please enter a valid phone number</string>
+    <string name="enter_medicine_error">Please enter medicine name or attach prescription photo</string>
+    <string name="reservations">Reservations</string>
+    <string name="deadline_48h_notice">After confirmation, you have 48 hours to collect your medicine before reservation expires.</string>
+    <string name="history_res_confirmed_details">Reservation confirmed! Remaining: %1$d h %2$02d m (48h deadline)</string>
+    <string name="history_res_rejected_details">Reservation request rejected by pharmacy</string>
+    <string name="history_res_expired_details">48h deadline passed without pickup - Reservation cancelled</string>
+    <string name="history_res_completed_details">Medicine successfully collected</string>
+    <string name="reservation_out_of_stock">Sorry, cannot reserve because this medicine is out of stock.</string>
+    <string name="reservation_all_reserved">Sorry, cannot reserve because all available units of this medicine are currently reserved.</string>
+    <string name="requested_quantity_label">Quantity / Number of Boxes</string>
+    <string name="requested_quantity_hint">e.g. 1</string>
+    <string name="reservation_insufficient_stock">Sorry, only %1$d boxes are currently available.</string>
+    <string name="quantity_label">Quantity: %1$d</string>
+    <string name="reservation_completed_stock_updated">Medicine picked up and inventory stock updated successfully</string>
+    <string name="reservation_completed_notice">Reservation status updated to completed successfully</string>
+    <string name="prescription_parsed_qty">Quantity extracted from prescription: %1$d box(es)</string>
+    <string name="chip_confirmed_label">Confirmed (Picked Up)</string>
+    <string name="pharmacy_label">Pharmacy: %1$s</string>
+    <string name="full_name_label">Full Name: %1$s</string>
+    <string name="phone_number_label">Phone: %1$s</string>
+    <string name="medicine_name_label">Medicine Name: %1$s</string>
+    <string name="remaining_time_label">Remaining Time: %1$d h %2$02d m</string>
+    <string name="reservation_cancelled_toast">Reservation cancelled</string>
+    <string name="status_pending">Pending</string>
+    <string name="status_confirmed">Confirmed</string>
+    <string name="status_rejected">Rejected</string>
+    <string name="status_expired">Expired</string>
+    <string name="status_completed">Completed</string>
+    <string name="notif_confirmed_title">Reservation Confirmed! 💚</string>
+    <string name="notif_confirmed_msg">Your reservation for (%1$s) at %2$s has been confirmed. You have a 48-hour deadline to collect your medicine.</string>
+    <string name="notif_completed_title">Medicine Collected! 💙</string>
+    <string name="notif_completed_msg">You have successfully collected your medicine (%1$s) from %2$s. Thank you!</string>
+    <string name="notif_rejected_title">Reservation Rejected ❌</string>
+    <string name="notif_rejected_msg">Your reservation request for (%1$s) at %2$s was rejected by the pharmacy.</string>
+    <string name="notif_remaining_time">\n\n⏰ Remaining: %1$d h %2$02d m (48h deadline)</string>
+    <string name="notif_expired_notice">\n\n⚠️ The 48-hour deadline for this reservation has expired.</string>
+    <string name="default_requested_medicine">Requested medicine</string>
+    <string name="default_pharmacy_name">Pharmacy</string>
 </resources>

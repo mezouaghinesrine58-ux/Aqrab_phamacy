@@ -45,7 +45,6 @@ dependencies {
     implementation libs.firebase.storage
     implementation libs.glide
     implementation libs.mlkit.text.recognition
-    implementation libs.generativeai
     implementation 'com.google.firebase:firebase-auth'
     implementation 'com.google.android.gms:play-services-auth:21.0.0'
     implementation 'com.google.firebase:firebase-database:21.0.0'

@@ -93,6 +93,15 @@
             android:name=".NearbyPharmaciesActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ReserveMedicineActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".PharmacyReservationsActivity"
+            android:exported="false" />
+
         <meta-data
             android:name="preloaded_fonts"
             android:resource="@array/preloaded_fonts" />

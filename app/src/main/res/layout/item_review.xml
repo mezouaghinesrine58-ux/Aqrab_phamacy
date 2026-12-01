@@ -60,6 +60,16 @@
                     android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btn_delete_review"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/close"
+            android:src="@drawable/ic_remove_circle"
+            android:visibility="gone"
+            app:tint="#E53935" />
     </LinearLayout>
 
     <TextView

@@ -6,6 +6,10 @@
             android:icon="@drawable/ic_home"
             android:title="@string/nav_dashboard" />
         <item
+            android:id="@+id/nav_reservations"
+            android:icon="@drawable/ic_reservation"
+            android:title="@string/nav_reservations" />
+        <item
             android:id="@+id/nav_working_hours"
             android:icon="@drawable/ic_calendar_today"
             android:title="@string/nav_working_hours" />

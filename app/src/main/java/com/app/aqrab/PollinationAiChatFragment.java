@@ -54,7 +54,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class GeminiChatFragment extends Fragment {
+public class PollinationAiChatFragment extends Fragment {
 
     private static final String TAG = "GeminiChatFragment";
     private static final String PREF_NAME = "gemini_chat_prefs";
@@ -123,7 +123,7 @@ public class GeminiChatFragment extends Fragment {
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        View view = inflater.inflate(R.layout.fragment_gemini_chat, container, false);
+        View view = inflater.inflate(R.layout.fragment_pollinations_chat, container, false);
 
         etChatInput = view.findViewById(R.id.et_chat_input);
         btnCamera = view.findViewById(R.id.btn_camera);

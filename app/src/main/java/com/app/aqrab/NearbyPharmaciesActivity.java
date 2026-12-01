@@ -103,16 +103,42 @@ public class NearbyPharmaciesActivity extends AppCompatActivity {
 
         // دمج نتائج البحث وجلب بيانات الصيدليات التي يتوفر لديها الدواء
         com.google.android.gms.tasks.Tasks.whenAllSuccess(t1, t2).addOnSuccessListener(results -> {
-            List<String> foundIds = new ArrayList<>();
+            java.util.Map<String, Integer> stockMap = new java.util.HashMap<>();
             for (Object res : results) {
                 for (QueryDocumentSnapshot doc : (com.google.firebase.firestore.QuerySnapshot) res) {
                     if (doc.getReference().getParent().getParent() != null) {
                         String id = doc.getReference().getParent().getParent().getId();
-                        if (!foundIds.contains(id)) foundIds.add(id);
+                        int qty = 0;
+                        Object qtyObj = doc.get("quantity");
+                        if (qtyObj != null) {
+                            try { qty = Integer.parseInt(qtyObj.toString().trim()); } catch (Exception ignored) {}
+                        }
+                        stockMap.put(id, stockMap.getOrDefault(id, 0) + qty);
                     }
                 }
             }
-            fetchSpecificPharmacies(foundIds, 0, 0);
+            fetchSpecificPharmaciesWithStock(stockMap);
+        });
+    }
+
+    private void fetchSpecificPharmaciesWithStock(java.util.Map<String, Integer> stockMap) {
+        List<com.google.android.gms.tasks.Task<DocumentSnapshot>> tasks = new ArrayList<>();
+        for (String id : stockMap.keySet()) tasks.add(db.collection("Pharmacies").document(id).get());
+
+        com.google.android.gms.tasks.Tasks.whenAllSuccess(tasks).addOnSuccessListener(docs -> {
+            List<PharmacyModel> list = new ArrayList<>();
+            for (Object obj : docs) {
+                DocumentSnapshot doc = (DocumentSnapshot) obj;
+                PharmacyModel m = mapDocToPharmacy(doc);
+                if (m != null) {
+                    Integer qty = stockMap.get(doc.getId());
+                    m.availableQuantity = (qty != null) ? qty : 0;
+                    list.add(m);
+                }
+            }
+            // الترتيب حسب المسافة
+            Collections.sort(list, (p1, p2) -> Float.compare(p1.distance, p2.distance));
+            renderList(list);
         });
     }
 
@@ -158,28 +184,6 @@ public class NearbyPharmaciesActivity extends AppCompatActivity {
                 });
                 renderList(results);
             });
-        });
-    }
-
-    // جلب بيانات صيدليات محددة بواسطة معرفاتها (بعد فلترة البحث)
-    private void fetchSpecificPharmacies(List<String> ids, int matched, int total) {
-        List<com.google.android.gms.tasks.Task<DocumentSnapshot>> tasks = new ArrayList<>();
-        for (String id : ids) tasks.add(db.collection("Pharmacies").document(id).get());
-
-        com.google.android.gms.tasks.Tasks.whenAllSuccess(tasks).addOnSuccessListener(docs -> {
-            List<PharmacyModel> list = new ArrayList<>();
-            for (Object obj : docs) {
-                DocumentSnapshot doc = (DocumentSnapshot) obj;
-                PharmacyModel m = mapDocToPharmacy(doc);
-                if (m != null) {
-                    m.matchedCount = matched;
-                    m.totalRequested = total;
-                    list.add(m);
-                }
-            }
-            // الترتيب حسب المسافة
-            Collections.sort(list, (p1, p2) -> Float.compare(p1.distance, p2.distance));
-            renderList(list);
         });
     }
 
@@ -286,9 +290,19 @@ public class NearbyPharmaciesActivity extends AppCompatActivity {
             tvAddress.setText(pharmacy.address != null ? pharmacy.address : "Address not available");
             tvDist.setText(String.format(Locale.getDefault(), "%.1f km", pharmacy.distance));
 
-            // عرض حالة التوفر (في حال البحث عن وصفة) أو حالة الفتح (مفتوح/مغلق)
-            if (pharmacy.totalRequested > 0) {
-                String matchText = "Matched " + pharmacy.matchedCount + "/" + pharmacy.totalRequested;
+            // عرض حالة التوفر (في حال البحث عن دواء أو وصفة) أو حالة الفتح (مفتوح/مغلق)
+            if (pharmacy.availableQuantity >= 0) {
+                if (pharmacy.availableQuantity > 0) {
+                    tvStatus.setText(getString(R.string.in_stock_qty, pharmacy.availableQuantity));
+                    tvStatus.setTextColor(Color.parseColor("#4CAF50"));
+                    tvStatus.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#E8F5E9")));
+                } else {
+                    tvStatus.setText(getString(R.string.out_of_stock));
+                    tvStatus.setTextColor(Color.parseColor("#F44336"));
+                    tvStatus.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FFEBEE")));
+                }
+            } else if (pharmacy.totalRequested > 0) {
+                String matchText = getString(R.string.matched) + " " + pharmacy.matchedCount + "/" + pharmacy.totalRequested;
                 tvStatus.setText(matchText);
                 if (pharmacy.matchedCount == pharmacy.totalRequested) {
                     tvStatus.setTextColor(Color.parseColor("#4CAF50"));
@@ -521,6 +535,7 @@ public class NearbyPharmaciesActivity extends AppCompatActivity {
         double latitude, longitude;
         int matchedCount = 0;
         int totalRequested = 0;
+        int availableQuantity = -1;
 
         PharmacyModel(String name, String address, String photoUrl, float distance, boolean isOpen, String statusText, double latitude, double longitude, String phone, String description, String id) {
             this.id = id;

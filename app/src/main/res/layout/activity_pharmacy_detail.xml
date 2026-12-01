@@ -219,6 +219,22 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- Reserve Medicine Button -->
+            <Button
+                android:id="@+id/btn_reserve_medicine"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="20dp"
+                android:background="@drawable/btn_login_bg"
+                android:backgroundTint="#FF9800"
+                android:drawableStart="@drawable/ic_reservation"
+                android:drawableTint="#FFFFFF"
+                android:paddingHorizontal="20dp"
+                android:text="@string/reserve_medicine"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

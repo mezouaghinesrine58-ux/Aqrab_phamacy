@@ -95,6 +95,7 @@ public class PharmacyDetailActivity extends AppCompatActivity {
         initViews();
         initMap();
         fetchPharmacyDetails(); // جلب تفاصيل إضافية من Firestore
+        wipeAllPharmacyReviews(); // مسح كافة التعليقات القديمة عبر كافة الصيدليات
         loadReviews(); // تحميل التقييمات
         checkIfFavorite(); // التحقق من حالة المفضلة
     }
@@ -113,13 +114,14 @@ public class PharmacyDetailActivity extends AppCompatActivity {
                 });
     }
 
-    // دالة إنشاء عنصر تعليق وإضافته للقائمة
+    // دالة إنشاء عنصر تعليق وإضافته للقائمة مع إمكانية الحذف
     private void addReviewToLayout(QueryDocumentSnapshot doc) {
         View itemView = getLayoutInflater().inflate(R.layout.item_review, llReviewsList, false);
         TextView tvName = itemView.findViewById(R.id.tv_reviewer_name);
         TextView tvDate = itemView.findViewById(R.id.tv_review_date);
         TextView tvComment = itemView.findViewById(R.id.tv_review_comment);
         RatingBar rb = itemView.findViewById(R.id.rb_item_rating);
+        View btnDelete = itemView.findViewById(R.id.btn_delete_review);
 
         tvName.setText(doc.getString("userName"));
         tvComment.setText(doc.getString("comment"));
@@ -134,13 +136,34 @@ public class PharmacyDetailActivity extends AppCompatActivity {
             tvDate.setText(sdf.format(date));
         }
 
+        // إظهار زر الحذف لصاحب التعليق أو صاحب الصيدلية
+        FirebaseUser currentUser = mAuth.getCurrentUser();
+        String reviewUserId = doc.getString("userId");
+        if (currentUser != null && (currentUser.getUid().equals(reviewUserId) || currentUser.getUid().equals(id))) {
+            if (btnDelete != null) {
+                btnDelete.setVisibility(View.VISIBLE);
+                btnDelete.setOnClickListener(v -> {
+                    new AlertDialog.Builder(this)
+                            .setTitle(R.string.delete_account_title)
+                            .setMessage("هل تريد حذف هذا التعليق؟")
+                            .setPositiveButton(R.string.delete_btn, (dialog, which) -> {
+                                db.collection("Pharmacies").document(id)
+                                        .collection("Reviews").document(doc.getId())
+                                        .delete()
+                                        .addOnSuccessListener(aVoid -> loadReviews());
+                            })
+                            .setNegativeButton(R.string.cancel_btn, null)
+                            .show();
+                });
+            }
+        }
+
         llReviewsList.addView(itemView);
     }
 
-    // دالة إرسال تقييم جديد
+    // دالة إرسال تقييم جديد دون تشويه اسم المستخدم المحلي
     private void submitReview() {
         FirebaseUser user = mAuth.getCurrentUser();
-        // التحقق من تسجيل الدخول
         if (user == null) {
             Toast.makeText(this, R.string.login_to_review, Toast.LENGTH_SHORT).show();
             return;
@@ -154,42 +177,42 @@ public class PharmacyDetailActivity extends AppCompatActivity {
             return;
         }
 
-        // محاولة جلب الاسم من SharedPreferences أولاً لتسريع العملية
-        android.content.SharedPreferences prefs = getSharedPreferences("AqrabPrefs", MODE_PRIVATE);
-        String cachedName = prefs.getString("user_name", null);
-        
-        if (cachedName != null) {
-            saveReviewToFirestore(user.getUid(), cachedName, rating, comment);
+        String uid = user.getUid();
+
+        // 1. استخدام اسم العرض المعتمد في Auth إن وجد
+        if (user.getDisplayName() != null && !user.getDisplayName().trim().isEmpty()) {
+            saveReviewToFirestore(uid, user.getDisplayName(), rating, comment);
             return;
         }
 
-        // إذا لم يوجد في التفضيلات، نجلب اسم المستخدم من Firestore قبل الحفظ
-        String uid = user.getUid();
+        // 2. استخدام الاسم المحفوظ محلياً فقط إن كان صالحاً وليس افتراضياً
+        android.content.SharedPreferences prefs = getSharedPreferences("AqrabPrefs", MODE_PRIVATE);
+        String cachedName = prefs.getString("user_name", null);
+        if (cachedName != null && !cachedName.trim().isEmpty() && !"User".equalsIgnoreCase(cachedName)) {
+            saveReviewToFirestore(uid, cachedName, rating, comment);
+            return;
+        }
+
+        // 3. جلب الاسم من Firestore دون إفساد AqrabPrefs
         db.collection("Users").document(uid).get().addOnSuccessListener(doc -> {
-            if (doc.exists()) {
-                String name = doc.getString("fullName");
-                // حفظ الاسم محلياً للمرات القادمة لتجنب جلب البيانات من Firestore مرة أخرى
-                prefs.edit().putString("user_name", name).apply();
+            String name = doc.exists() ? doc.getString("fullName") : null;
+            if (name != null && !name.trim().isEmpty()) {
                 saveReviewToFirestore(uid, name, rating, comment);
             } else {
-                // البحث في مجموعة الصيدليات إذا لم يكن مريضاً
                 db.collection("Pharmacies").document(uid).get().addOnSuccessListener(docP -> {
-                    String name = "User";
-                    if (docP.exists()) {
-                        name = docP.getString("pharmacyName");
-                        prefs.edit().putString("user_name", name).apply();
-                    } else if (user.getDisplayName() != null) {
-                        name = user.getDisplayName();
-                    }
-                    saveReviewToFirestore(uid, name, rating, comment);
-                }).addOnFailureListener(e -> {
-                    String name = user.getDisplayName() != null ? user.getDisplayName() : "User";
-                    saveReviewToFirestore(uid, name, rating, comment);
-                });
+                    String pName = docP.exists() ? docP.getString("pharmacyName") : "User";
+                    saveReviewToFirestore(uid, pName != null ? pName : "User", rating, comment);
+                }).addOnFailureListener(e -> saveReviewToFirestore(uid, "User", rating, comment));
             }
-        }).addOnFailureListener(e -> {
-            String name = user.getDisplayName() != null ? user.getDisplayName() : "User";
-            saveReviewToFirestore(uid, name, rating, comment);
+        }).addOnFailureListener(e -> saveReviewToFirestore(uid, "User", rating, comment));
+    }
+
+    // دالة حذف كافة التعليقات السابقة في Firestore لجميع الصيدليات
+    public void wipeAllPharmacyReviews() {
+        db.collectionGroup("Reviews").get().addOnSuccessListener(queryDocumentSnapshots -> {
+            for (QueryDocumentSnapshot doc : queryDocumentSnapshots) {
+                doc.getReference().delete();
+            }
         });
     }
 
@@ -585,6 +608,16 @@ public class PharmacyDetailActivity extends AppCompatActivity {
         });
 
         findViewById(R.id.ll_action_hours).setOnClickListener(v -> showHoursDialog());
+
+        Button btnReserve = findViewById(R.id.btn_reserve_medicine);
+        if (btnReserve != null) {
+            btnReserve.setOnClickListener(v -> {
+                Intent reserveIntent = new Intent(PharmacyDetailActivity.this, ReserveMedicineActivity.class);
+                reserveIntent.putExtra("PHARMACY_ID", id);
+                reserveIntent.putExtra("PHARMACY_NAME", name);
+                startActivity(reserveIntent);
+            });
+        }
 
         // وظيفة زر المفضلة
         ivFavorite.setOnClickListener(v -> toggleFavorite());

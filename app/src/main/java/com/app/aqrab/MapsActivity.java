@@ -1,19 +1,30 @@
 package com.app.aqrab;
+
 import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.preference.PreferenceManager;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.ImageButton;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.cardview.widget.CardView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
@@ -26,9 +37,35 @@ import org.osmdroid.views.overlay.Marker;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+
 public class MapsActivity extends AppCompatActivity {
+
+    // نموذج بيانات مصغر للصيدلية
+    private static class PharmacyItem {
+        String id;
+        String name;
+        String address;
+        String phone;
+        String photoUrl;
+        String description;
+        double lat;
+        double lon;
+
+        public PharmacyItem(String id, String name, String address, String phone, String photoUrl, String description, double lat, double lon) {
+            this.id = id;
+            this.name = name;
+            this.address = address;
+            this.phone = phone;
+            this.photoUrl = photoUrl;
+            this.description = description;
+            this.lat = lat;
+            this.lon = lon;
+        }
+    }
+
     @Override
-    protected void attachBaseContext(android.content.Context newBase) {
+    protected void attachBaseContext(Context newBase) {
         super.attachBaseContext(LocaleHelper.onAttach(newBase));
     }
 
@@ -44,6 +81,15 @@ public class MapsActivity extends AppCompatActivity {
     private FirebaseFirestore db; 
     // قائمة لحفظ دبابيس (Markers) الصيدليات لعرضها
     private List<Marker> pharmacyMarkers = new ArrayList<>(); 
+    // الموقع الحالي للمستخدم
+    private Location currentUserLocation;
+
+    // عناصر كارت تفاصيل الصيدلية المنبثق
+    private CardView cardPharmacyInfo;
+    private TextView tvCardName, tvCardDistance;
+    private Button btnCardDirections, btnCardViewProfile;
+    private ImageButton btnCloseCard;
+    private PharmacyItem selectedPharmacy;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -68,7 +114,35 @@ public class MapsActivity extends AppCompatActivity {
 
         // زر العودة للشاشة السابقة
         ImageButton btnBack = findViewById(R.id.btn_back);
-        btnBack.setOnClickListener(v -> finish());
+        if (btnBack != null) {
+            btnBack.setOnClickListener(v -> finish());
+        }
+
+        // تهيئة كارت المعلومات السفلية
+        cardPharmacyInfo = findViewById(R.id.card_pharmacy_info);
+        tvCardName = findViewById(R.id.tv_card_pharmacy_name);
+        tvCardDistance = findViewById(R.id.tv_card_pharmacy_distance);
+        btnCardDirections = findViewById(R.id.btn_card_directions);
+        btnCardViewProfile = findViewById(R.id.btn_card_view_profile);
+        btnCloseCard = findViewById(R.id.btn_close_card);
+
+        if (btnCloseCard != null) {
+            btnCloseCard.setOnClickListener(v -> {
+                if (cardPharmacyInfo != null) cardPharmacyInfo.setVisibility(View.GONE);
+            });
+        }
+
+        // ضبط هامش الكارت السخلي ليكون مرتفعاً فوق شريط التنقل السفلي للهاتف
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (v, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            if (cardPharmacyInfo != null) {
+                ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) cardPharmacyInfo.getLayoutParams();
+                int margin32dp = (int) (32 * getResources().getDisplayMetrics().density);
+                params.bottomMargin = systemBars.bottom + margin32dp;
+                cardPharmacyInfo.setLayoutParams(params);
+            }
+            return insets;
+        });
 
         // التحقق من إذن الموقع وجلب الصيدليات
         checkLocationPermission();
@@ -87,7 +161,12 @@ public class MapsActivity extends AppCompatActivity {
                     pharmacyMarkers.clear();
 
                     for (QueryDocumentSnapshot document : queryDocumentSnapshots) {
+                        String id = document.getId();
                         String name = document.getString("pharmacyName");
+                        String address = document.getString("address");
+                        String phone = document.getString("phone");
+                        String photoUrl = document.getString("photoUrl");
+                        String description = document.getString("description");
                         Double lat = document.getDouble("latitude");
                         Double lon = document.getDouble("longitude");
 
@@ -100,6 +179,14 @@ public class MapsActivity extends AppCompatActivity {
                             // تعيين أيقونة الدبوس الأحمر للصيدلية
                             marker.setIcon(ContextCompat.getDrawable(this, R.drawable.ic_red_pin));
                             marker.setTitle(name != null ? name : getString(R.string.role_pharmacy));
+
+                            PharmacyItem item = new PharmacyItem(id, name, address, phone, photoUrl, description, lat, lon);
+
+                            // عند الضغط على الدبوس الأحمر للصيدلية
+                            marker.setOnMarkerClickListener((m, mapView) -> {
+                                showPharmacyCard(item);
+                                return true;
+                            });
                             
                             map.getOverlays().add(marker); // إضافة الدبوس للخريطة
                             pharmacyMarkers.add(marker); // حفظه في القائمة
@@ -113,6 +200,64 @@ public class MapsActivity extends AppCompatActivity {
                 .addOnFailureListener(e -> {
                     Toast.makeText(this, "Error loading pharmacies: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                 });
+    }
+
+    // عرض كارت معلومات الصيدلية والمسافة وأزرار الاتجاهات والبروفايل
+    private void showPharmacyCard(PharmacyItem item) {
+        if (item == null || cardPharmacyInfo == null) return;
+        selectedPharmacy = item;
+
+        tvCardName.setText(item.name != null ? item.name : getString(R.string.role_pharmacy));
+        updateDistanceText(item);
+
+        // زر Direction (الاتجاهات)
+        btnCardDirections.setOnClickListener(v -> {
+            Uri gmmIntentUri = Uri.parse("google.navigation:q=" + item.lat + "," + item.lon);
+            Intent mapIntent = new Intent(Intent.ACTION_VIEW, gmmIntentUri);
+            mapIntent.setPackage("com.google.android.apps.maps");
+            try {
+                startActivity(mapIntent);
+            } catch (Exception e) {
+                Uri webMapUri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=" + item.lat + "," + item.lon);
+                startActivity(new Intent(Intent.ACTION_VIEW, webMapUri));
+            }
+        });
+
+        // زر رؤية Profile الصيدلية
+        btnCardViewProfile.setOnClickListener(v -> {
+            float distInKm = getCalculatedDistance(item);
+            Intent intent = new Intent(MapsActivity.this, PharmacyDetailActivity.class);
+            intent.putExtra("PHARMACY_ID", item.id);
+            intent.putExtra("PHARMACY_NAME", item.name);
+            intent.putExtra("PHARMACY_ADDRESS", item.address);
+            intent.putExtra("PHARMACY_PHOTO", item.photoUrl);
+            intent.putExtra("PHARMACY_PHONE", item.phone);
+            intent.putExtra("PHARMACY_DESC", item.description);
+            intent.putExtra("PHARMACY_LAT", item.lat);
+            intent.putExtra("PHARMACY_LON", item.lon);
+            intent.putExtra("PHARMACY_DIST", distInKm > 0 ? distInKm : 0f);
+            startActivity(intent);
+        });
+
+        cardPharmacyInfo.setVisibility(View.VISIBLE);
+    }
+
+    // حساب المسافة بالكيلومتر بين موقع المستخدم الحالي والصيدلية
+    private float getCalculatedDistance(PharmacyItem item) {
+        if (currentUserLocation == null || item == null) return -1f;
+        float[] results = new float[1];
+        Location.distanceBetween(currentUserLocation.getLatitude(), currentUserLocation.getLongitude(), item.lat, item.lon, results);
+        return results[0] / 1000f;
+    }
+
+    // تحديث نص المسافة المعروض
+    private void updateDistanceText(PharmacyItem item) {
+        float distInKm = getCalculatedDistance(item);
+        if (distInKm >= 0) {
+            tvCardDistance.setText(String.format(Locale.getDefault(), "%.1f km", distInKm));
+        } else {
+            tvCardDistance.setText("-- km");
+        }
     }
 
     // دالة التحقق من إذن الموقع وطلب الإذن إذا لزم الأمر
@@ -150,6 +295,7 @@ public class MapsActivity extends AppCompatActivity {
 
     // تحديث مكان الدبوس الأخضر الذي يمثل موقع المستخدم الحالي
     private void updateUserLocationOnMap(Location location) {
+        this.currentUserLocation = location;
         GeoPoint myPoint = new GeoPoint(location.getLatitude(), location.getLongitude());
         
         if (userMarker == null) {
@@ -158,6 +304,7 @@ public class MapsActivity extends AppCompatActivity {
             // تعيين أيقونة الدبوس الأخضر لموقعك
             userMarker.setIcon(ContextCompat.getDrawable(this, R.drawable.ic_green_pin));
             userMarker.setTitle(getString(R.string.my_position));
+            userMarker.setOnMarkerClickListener((m, mapView) -> true);
             map.getOverlays().add(userMarker);
             
             // تمركز الخريطة حول موقع المستخدم عند اكتشافه لأول مرة
@@ -166,6 +313,9 @@ public class MapsActivity extends AppCompatActivity {
         }
         
         userMarker.setPosition(myPoint);
+        if (cardPharmacyInfo != null && cardPharmacyInfo.getVisibility() == View.VISIBLE && selectedPharmacy != null) {
+            updateDistanceText(selectedPharmacy);
+        }
         map.invalidate(); // إعادة رسم الخريطة
     }
 

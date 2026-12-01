@@ -16,7 +16,7 @@ public class MainPagerAdapter extends FragmentStateAdapter {
     public Fragment createFragment(int position) {
         switch (position) {
             case 0: return new HomeFragment();
-            case 1: return new GeminiChatFragment();
+            case 1: return new PollinationAiChatFragment();
             case 2: return new HistoryFragment();
             case 3: return new SettingsFragment();
             default: return new HomeFragment();

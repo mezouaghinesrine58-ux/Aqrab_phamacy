@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp"
-    app:cardCornerRadius="12dp"
-    app:cardElevation="2dp">
+    android:layout_marginBottom="12dp"
+    app:cardCornerRadius="14dp"
+    app:cardElevation="2dp"
+    app:cardBackgroundColor="@android:color/white">
 
-    <LinearLayout
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
         android:padding="16dp">
 
         <ImageView
@@ -20,54 +20,62 @@
             android:layout_height="40dp"
             android:src="@drawable/ic_history"
             app:tint="#FFC107"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
             android:contentDescription="History Icon" />
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/tv_history_name"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="8dp"
+            android:textColor="#2E5A44"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end"
+            tools:text="Omrani Pharmacy: Amoxicilline"
+            app:layout_constraintStart_toEndOf="@id/iv_history_icon"
+            app:layout_constraintEnd_toStartOf="@id/tv_history_total"
+            app:layout_constraintTop_toTopOf="parent" />
 
-            <TextView
-                android:id="@+id/tv_history_name"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Medicine Name"
-                android:textColor="#2E5A44"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                android:maxLines="1"
-                android:ellipsize="end" />
-
-            <TextView
-                android:id="@+id/tv_history_date"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Date &amp; Time"
-                android:textColor="#9E9E9E"
-                android:textSize="12sp" />
-
-            <TextView
-                android:id="@+id/tv_history_details"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="Qty: 1 | Price: 500 DA"
-                android:textColor="#616161"
-                android:textSize="13sp"
-                android:maxLines="1"
-                android:ellipsize="end" />
-        </LinearLayout>
+        <TextView
+            android:id="@+id/tv_history_date"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="#9E9E9E"
+            android:textSize="12sp"
+            tools:text="01 Dec 2026, 17:21"
+            app:layout_constraintStart_toStartOf="@id/tv_history_name"
+            app:layout_constraintEnd_toEndOf="@id/tv_history_name"
+            app:layout_constraintTop_toBottomOf="@id/tv_history_name" />
 
         <TextView
             android:id="@+id/tv_history_total"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="500 DA"
             android:textColor="#4CAF50"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:textSize="13sp"
+            android:textStyle="bold"
+            tools:text="Confirmed"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/tv_history_name" />
 
-    </LinearLayout>
+        <TextView
+            android:id="@+id/tv_history_details"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:textColor="#616161"
+            android:textSize="13sp"
+            android:maxLines="2"
+            android:ellipsize="end"
+            tools:text="Reservation confirmed! Remaining: 47 h 54 m (48h deadline)"
+            app:layout_constraintStart_toStartOf="@id/tv_history_name"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/tv_history_date" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
 </androidx.cardview.widget.CardView>

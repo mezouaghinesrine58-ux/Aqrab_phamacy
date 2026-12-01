@@ -1,9 +1,12 @@
 package com.app.aqrab;
 
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -39,109 +42,153 @@ public class HistoryFragment extends Fragment {
     private LinearLayout llHistoryList;
     private ProgressBar progressBar;
 
-    // تعريف مثيلات Firebase لقاعدة البيانات والمصادقة
     private FirebaseFirestore db;
     private FirebaseAuth mAuth;
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        // تحويل ملف XML الخاص بالواجهة إلى كائن View
         View view = inflater.inflate(R.layout.fragment_history, container, false);
 
-        // تهيئة مثيلات Firebase
         db = FirebaseFirestore.getInstance();
         mAuth = FirebaseAuth.getInstance();
 
-        // ربط عناصر الواجهة بالمعرفات (IDs)
         llHistoryList = view.findViewById(R.id.ll_history_list_container);
         progressBar = view.findViewById(R.id.progress_bar);
 
-        // البدء بجلب سجل المريض فور إنشاء الواجهة
         fetchPatientHistory();
 
         return view;
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        fetchPatientHistory();
+    }
+
     private void fetchPatientHistory() {
-        // التأكد من تسجيل دخول المريض
         if (mAuth.getCurrentUser() == null) return;
         String userId = mAuth.getCurrentUser().getUid();
 
-        // إظهار مؤشر التحميل
         progressBar.setVisibility(View.VISIBLE);
 
-        // إنشاء مهمة لجلب طلبات الأدوية الخاصة بالمريض
         Task<QuerySnapshot> task1 = db.collection("MedicineRequests")
                 .whereEqualTo("patientId", userId)
                 .get();
 
-        // إنشاء مهمة لجلب سجل العمليات الأخرى (بحث، مسح روشتات)
         Task<QuerySnapshot> task2 = db.collection("PatientHistory")
                 .whereEqualTo("patientId", userId)
                 .get();
 
-        // تنفيذ كافه المهام معاً والانتظار حتى نجاحها جميعاً
-        Tasks.whenAllSuccess(task1, task2).addOnSuccessListener(results -> {
-            // التحقق من أن الـ Fragment لا يزال مرتبطاً بالنشاط لتجنب أخطاء الواجهة
+        Task<QuerySnapshot> task3 = db.collection("Reservations")
+                .whereEqualTo("patientId", userId)
+                .get();
+
+        Tasks.whenAllSuccess(task1, task2, task3).addOnSuccessListener(results -> {
             if (!isAdded()) return;
 
-            // إخفاء مؤشر التحميل وتفريغ القائمة القديمة
             progressBar.setVisibility(View.GONE);
             llHistoryList.removeAllViews();
 
-            // تجميع كافة المستندات المسترجعة في قائمة واحدة
             List<DocumentSnapshot> allItems = new ArrayList<>();
             for (Object res : results) {
                 allItems.addAll(((QuerySnapshot) res).getDocuments());
             }
 
-            // ترتيب العناصر حسب الطابع الزمني (timestamp) تنازلياً (الأحدث أولاً)
             Collections.sort(allItems, (d1, d2) -> {
                 Long t1 = d1.getLong("timestamp");
                 Long t2 = d2.getLong("timestamp");
                 return Long.compare(t2 != null ? t2 : 0L, t1 != null ? t1 : 0L);
             });
 
-            // تجهيز محول الواجهة وتنسيق التاريخ
             LayoutInflater inflater = LayoutInflater.from(getContext());
             SimpleDateFormat sdf = new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault());
 
-            // تكرار عرض كل عنصر في القائمة الموحدة
             for (DocumentSnapshot doc : allItems) {
-                // إنشاء واجهة العنصر (Row Item)
                 View itemView = inflater.inflate(R.layout.item_history, llHistoryList, false);
 
-                // ربط عناصر العرض داخل الصف
                 TextView tvTitle = itemView.findViewById(R.id.tv_history_name);
                 TextView tvDate = itemView.findViewById(R.id.tv_history_date);
                 TextView tvDetails = itemView.findViewById(R.id.tv_history_details);
                 TextView tvStatus = itemView.findViewById(R.id.tv_history_total);
                 ImageView ivIcon = itemView.findViewById(R.id.iv_history_icon);
 
-                // تعيين التاريخ المنسق
                 Long ts = doc.getLong("timestamp");
                 if (ts != null) tvDate.setText(sdf.format(new Date(ts)));
 
-                // تحديد نوع السجل لعرض البيانات المناسبة
+                if (doc.contains("pharmacyId") && doc.contains("patientName")) {
+                    String phName = doc.getString("pharmacyName");
+                    String medName = doc.getString("medicineName");
+                    if (medName == null || medName.isEmpty()) medName = getString(R.string.reserve_medicine);
+
+                    tvTitle.setText(phName != null ? phName + ": " + medName : medName);
+                    ivIcon.setImageResource(R.drawable.ic_reservation);
+
+                    String status = doc.getString("status");
+                    if (status == null) status = "PENDING";
+                    Long expiresAtObj = doc.getLong("expiresAt");
+                    long expiresAt = expiresAtObj != null ? expiresAtObj : 0L;
+
+                    if ("CONFIRMED".equalsIgnoreCase(status) && expiresAt > 0 && System.currentTimeMillis() > expiresAt) {
+                        status = "EXPIRED";
+                        db.collection("Reservations").document(doc.getId()).update("status", "EXPIRED");
+                    }
+
+                    if ("PENDING".equalsIgnoreCase(status)) {
+                        tvDetails.setText(R.string.reservation_pending);
+                        tvStatus.setText(R.string.status_pending);
+                        tvStatus.setTextColor(Color.parseColor("#FF9800"));
+                        ivIcon.setColorFilter(Color.parseColor("#FF9800"));
+                    } else if ("CONFIRMED".equalsIgnoreCase(status)) {
+                        long diff = expiresAt - System.currentTimeMillis();
+                        if (diff > 0) {
+                            long hours = diff / (3600 * 1000);
+                            long mins = (diff % (3600 * 1000)) / (60 * 1000);
+                            tvDetails.setText(getString(R.string.history_res_confirmed_details, hours, mins));
+                        } else {
+                            tvDetails.setText(R.string.history_res_expired_details);
+                        }
+                        tvStatus.setText(R.string.status_confirmed);
+                        tvStatus.setTextColor(Color.parseColor("#4CAF50"));
+                        ivIcon.setColorFilter(Color.parseColor("#4CAF50"));
+                    } else if ("REJECTED".equalsIgnoreCase(status)) {
+                        tvDetails.setText(R.string.history_res_rejected_details);
+                        tvStatus.setText(R.string.status_rejected);
+                        tvStatus.setTextColor(Color.RED);
+                        ivIcon.setColorFilter(Color.RED);
+                    } else if ("EXPIRED".equalsIgnoreCase(status)) {
+                        tvDetails.setText(R.string.history_res_expired_details);
+                        tvStatus.setText(R.string.status_expired);
+                        tvStatus.setTextColor(Color.GRAY);
+                        ivIcon.setColorFilter(Color.GRAY);
+                    } else if ("COMPLETED".equalsIgnoreCase(status)) {
+                        tvDetails.setText(R.string.history_res_completed_details);
+                        tvStatus.setText(R.string.status_completed);
+                        tvStatus.setTextColor(Color.parseColor("#2196F3"));
+                        ivIcon.setColorFilter(Color.parseColor("#2196F3"));
+                    }
+
+                    itemView.setOnClickListener(v -> showHistoryDetailsDialog(doc));
+                    llHistoryList.addView(itemView);
+                    continue;
+                }
+
                 String type = doc.getString("type");
                 if (type == null) {
-                    // الحالة: طلب دواء (MedicineRequest) - لا يحتوي على حقل "type" عادةً
                     String medName = doc.getString("displayName");
                     if (medName == null) medName = doc.getString("medicineName");
                     tvTitle.setText(medName != null ? medName : getString(R.string.medicine_request_title));
                     tvDetails.setText(R.string.stock_request_type);
                     ivIcon.setImageResource(R.drawable.ic_history);
-                    ivIcon.setColorFilter(Color.parseColor("#FFC107")); // لون أصفر للطلبات
+                    ivIcon.setColorFilter(Color.parseColor("#FFC107"));
 
-                    // تحديد حالة الطلب ولونها
                     String status = doc.getString("status");
                     if (status != null) {
                         tvStatus.setText(status.toUpperCase());
                         tvStatus.setTextColor(status.equalsIgnoreCase("fulfilled") ? Color.parseColor("#4CAF50") : Color.parseColor("#FF9800"));
                     }
                 } else if (type.equals("search")) {
-                    // الحالة: سجل بحث
                     tvTitle.setText(getString(R.string.search_history_title, doc.getString("query")));
                     Long count = doc.getLong("resultCount");
                     tvDetails.setText(getString(R.string.found_ph_count_history, (count != null ? count.intValue() : 0)));
@@ -150,17 +197,14 @@ public class HistoryFragment extends Fragment {
                     ivIcon.setImageResource(R.drawable.ic_search);
                     ivIcon.setColorFilter(Color.parseColor("#2E5A44"));
                 } else if (type.equals("prescription")) {
-                    // الحالة: سجل مسح روشتة
                     List<String> meds = (List<String>) doc.get("medicines");
                     tvTitle.setText(R.string.prescription_scan_title);
-                    // عرض ملخص عام للمسح بدلاً من النص الكامل المكتشف
                     if (meds != null && !meds.isEmpty()) {
                         tvDetails.setText(getString(R.string.prescription_scan_desc, meds.size()));
                     } else {
                         tvDetails.setText(R.string.no_meds_detected);
                     }
 
-                    // عرض حالة البحث عن الأدوية المكتشفة
                     Long count = doc.getLong("resultCount");
                     int c = (count != null) ? count.intValue() : 0;
                     tvStatus.setText(c > 0 ? getString(R.string.found_status) : getString(R.string.no_results_status));
@@ -170,19 +214,14 @@ public class HistoryFragment extends Fragment {
                     ivIcon.setColorFilter(Color.parseColor("#2E5A44"));
                 }
 
-                // عند الضغط على أية عملية في السجل يتم عرض نافذة التفاصيل كاملة
                 itemView.setOnClickListener(v -> showHistoryDetailsDialog(doc));
-
-                // إضافة الصف المكتمل إلى القائمة الرئيسية
                 llHistoryList.addView(itemView);
             }
 
-            // عرض واجهة "لا يوجد سجل" إذا كانت القائمة فارغة
             if (allItems.isEmpty()) {
                 showEmptyState();
             }
         }).addOnFailureListener(e -> {
-            // التعامل مع أخطاء جلب البيانات
             if (isAdded()) {
                 progressBar.setVisibility(View.GONE);
                 Toast.makeText(getContext(), "Error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
@@ -218,12 +257,73 @@ public class HistoryFragment extends Fragment {
             tvDate.setText(sdf.format(new Date(ts)));
         }
 
+        if (doc.contains("pharmacyId") && doc.contains("patientName")) {
+            tvTitle.setText(R.string.reservation_dialog_title);
+
+            String prescriptionImage = doc.getString("prescriptionImage");
+            if (prescriptionImage != null && !prescriptionImage.isEmpty()) {
+                cardImage.setVisibility(View.VISIBLE);
+                Bitmap bitmap = decodeBase64Image(prescriptionImage);
+                if (bitmap != null) {
+                    ivImage.setImageBitmap(bitmap);
+                    ivImage.setOnClickListener(v -> showZoomableImageDialog(bitmap));
+                } else {
+                    cardImage.setVisibility(View.GONE);
+                }
+            } else {
+                cardImage.setVisibility(View.GONE);
+            }
+
+            String phName = doc.getString("pharmacyName");
+            String patientName = doc.getString("patientName");
+            String phone = doc.getString("phone");
+            String medName = doc.getString("medicineName");
+            String status = doc.getString("status");
+            Long expiresAtObj = doc.getLong("expiresAt");
+            long expiresAt = expiresAtObj != null ? expiresAtObj : 0L;
+
+            if ("CONFIRMED".equalsIgnoreCase(status) && expiresAt > 0 && System.currentTimeMillis() > expiresAt) {
+                status = "EXPIRED";
+            }
+
+            if (phName != null) addDetailValueRow(llContent, getString(R.string.pharmacy_label, phName));
+            if (patientName != null) addDetailValueRow(llContent, getString(R.string.full_name_label, patientName));
+            if (phone != null) addDetailValueRow(llContent, getString(R.string.phone_number_label, phone));
+            if (medName != null && !medName.isEmpty()) addDetailValueRow(llContent, getString(R.string.medicine_name_label, medName));
+
+            if ("CONFIRMED".equalsIgnoreCase(status) && expiresAt > 0) {
+                long diff = expiresAt - System.currentTimeMillis();
+                long hours = diff / (3600 * 1000);
+                long mins = (diff % (3600 * 1000)) / (60 * 1000);
+                addDetailValueRow(llContent, getString(R.string.remaining_time_label, hours, mins));
+            }
+
+            addDetailValueRow(llContent, getString(R.string.deadline_48h_notice));
+
+            if ("PENDING".equalsIgnoreCase(status)) {
+                btnAction.setVisibility(View.VISIBLE);
+                btnAction.setText(R.string.cancel_reservation);
+                btnAction.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    db.collection("Reservations").document(doc.getId()).delete()
+                            .addOnSuccessListener(a -> {
+                                Toast.makeText(getContext(), R.string.reservation_cancelled_toast, Toast.LENGTH_SHORT).show();
+                                fetchPatientHistory();
+                            });
+                });
+            } else {
+                btnAction.setVisibility(View.GONE);
+            }
+
+            dialog.show();
+            return;
+        }
+
         String type = doc.getString("type");
 
         if ("prescription".equals(type)) {
             tvTitle.setText(R.string.prescription_details_title);
 
-            // 1. عرض صورة الوصفة الطبية إذا وجدت
             String imageUri = doc.getString("imageUri");
             if (imageUri != null && !imageUri.trim().isEmpty()) {
                 cardImage.setVisibility(View.VISIBLE);
@@ -235,7 +335,6 @@ public class HistoryFragment extends Fragment {
                 cardImage.setVisibility(View.GONE);
             }
 
-            // 2. قائمة الأدوية المكتشفة في الوصفة
             List<String> medicines = (List<String>) doc.get("medicines");
             int medCount = (medicines != null) ? medicines.size() : 0;
 
@@ -249,12 +348,10 @@ public class HistoryFragment extends Fragment {
                 addDetailValueRow(llContent, getString(R.string.no_meds_detected));
             }
 
-            // 3. عدد الصيدليات المطابقة التي تم العثور عليها
             Long count = doc.getLong("resultCount");
             int c = (count != null) ? count.intValue() : 0;
             addDetailValueRow(llContent, getString(R.string.pharmacies_found_label, c));
 
-            // 4. زر إجراء البحث عن الصيدليات المطابقة
             if (medicines != null && !medicines.isEmpty()) {
                 btnAction.setVisibility(View.VISIBLE);
                 btnAction.setText(R.string.search_pharmacies);
@@ -291,7 +388,6 @@ public class HistoryFragment extends Fragment {
             }
 
         } else {
-            // طلب دواء (MedicineRequest)
             tvTitle.setText(R.string.request_details_title);
             cardImage.setVisibility(View.GONE);
 
@@ -315,6 +411,38 @@ public class HistoryFragment extends Fragment {
                 startActivity(intent);
             });
         }
+
+        dialog.show();
+    }
+
+    private Bitmap decodeBase64Image(String base64Str) {
+        try {
+            String clean = base64Str;
+            if (base64Str.contains(",")) {
+                clean = base64Str.split(",")[1];
+            }
+            byte[] decoded = Base64.decode(clean, Base64.DEFAULT);
+            return BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void showZoomableImageDialog(Bitmap bitmap) {
+        if (getContext() == null || bitmap == null) return;
+
+        View dialogView = LayoutInflater.from(getContext()).inflate(R.layout.dialog_zoomable_image, null);
+        AlertDialog dialog = new AlertDialog.Builder(getContext(), android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+                .setView(dialogView)
+                .create();
+
+        ZoomableImageView ivZoomable = dialogView.findViewById(R.id.iv_zoomable_prescription);
+        ivZoomable.setImageBitmap(bitmap);
+
+        dialogView.findViewById(R.id.btn_close_zoom_dialog).setOnClickListener(v -> dialog.dismiss());
+        dialogView.findViewById(R.id.btn_zoom_in).setOnClickListener(v -> ivZoomable.zoomIn());
+        dialogView.findViewById(R.id.btn_zoom_out).setOnClickListener(v -> ivZoomable.zoomOut());
+        dialogView.findViewById(R.id.btn_zoom_reset).setOnClickListener(v -> ivZoomable.fitToScreen());
 
         dialog.show();
     }

@@ -13,7 +13,7 @@ public class LocaleHelper {
 
     // تفعيل اللغة المحفوظة عند فتح التطبيق
     public static Context onAttach(Context context) {
-        String lang = getPersistedData(context, Locale.getDefault().getLanguage());
+        String lang = getPersistedData(context, "en");
         return setLocale(context, lang);
     }
 
@@ -42,7 +42,7 @@ public class LocaleHelper {
 
     // الحصول على اللغة الحالية
     public static String getLanguage(Context context) {
-        return getPersistedData(context, Locale.getDefault().getLanguage());
+        return getPersistedData(context, "en");
     }
 
     // حفظ اللغة في الإعدادات
