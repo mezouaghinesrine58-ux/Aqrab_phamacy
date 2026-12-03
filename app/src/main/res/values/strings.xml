@@ -256,7 +256,7 @@
     <string name="pharmacy_reservations_title">Pharmacy Reservations</string>
     <string name="confirm_reservation">Confirm Reservation</string>
     <string name="reject_reservation">Reject Reservation</string>
-    <string name="mark_as_completed">Patient Received Medicine</string>
+    <string name="mark_as_completed">Received</string>
     <string name="cancel_reservation">Cancel Reservation</string>
     <string name="no_reservations_found">No reservations found</string>
     <string name="enter_full_name_error">Please enter your full name as on your ID or Chifa card</string>
@@ -278,6 +278,11 @@
     <string name="reservation_completed_notice">Reservation status updated to completed successfully</string>
     <string name="prescription_parsed_qty">Quantity extracted from prescription: %1$d box(es)</string>
     <string name="chip_confirmed_label">Confirmed (Picked Up)</string>
+    <string name="filter_all">All</string>
+    <string name="filter_pending">Pending</string>
+    <string name="filter_expired">Expired (48h)</string>
+    <string name="remaining_time_48h">Remaining: %1$d h %2$02d m (48h deadline)</string>
+    <string name="call">Call</string>
     <string name="pharmacy_label">Pharmacy: %1$s</string>
     <string name="full_name_label">Full Name: %1$s</string>
     <string name="phone_number_label">Phone: %1$s</string>

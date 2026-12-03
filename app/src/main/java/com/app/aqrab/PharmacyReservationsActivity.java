@@ -372,7 +372,7 @@ public class PharmacyReservationsActivity extends AppCompatActivity {
             if (diff > 0) {
                 long hours = diff / (3600 * 1000);
                 long mins = (diff % (3600 * 1000)) / (60 * 1000);
-                tvTimer.setText(String.format(Locale.getDefault(), "متبقي: %d س %02d د (مهلة 48h)", hours, mins));
+                tvTimer.setText(getString(R.string.remaining_time_48h, hours, mins));
                 tvTimer.setVisibility(View.VISIBLE);
             } else {
                 tvStatus.setText(R.string.reservation_expired);

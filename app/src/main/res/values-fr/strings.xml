@@ -270,6 +270,11 @@
     <string name="reservation_completed_notice">Statut de réservation mis à jour avec succès</string>
     <string name="prescription_parsed_qty">Quantité extraite de l\'ordonnance : %1$d boîte(s)</string>
     <string name="chip_confirmed_label">Confirmé (Récupéré)</string>
+    <string name="filter_all">Tout</string>
+    <string name="filter_pending">En attente</string>
+    <string name="filter_expired">Expiré (48h)</string>
+    <string name="remaining_time_48h">Reste : %1$d h %2$02d m (délai 48h)</string>
+    <string name="call">Appeler</string>
     <string name="pharmacy_label">Pharmacie : %1$s</string>
     <string name="full_name_label">Nom complet : %1$s</string>
     <string name="phone_number_label">Téléphone : %1$s</string>

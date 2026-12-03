@@ -61,7 +61,7 @@
                 android:backgroundTint="#2E5A44"
                 android:paddingHorizontal="16dp"
                 android:paddingVertical="8dp"
-                android:text="الكل"
+                android:text="@string/filter_all"
                 android:textColor="#FFFFFF"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -75,7 +75,7 @@
                 android:backgroundTint="#E0E0E0"
                 android:paddingHorizontal="16dp"
                 android:paddingVertical="8dp"
-                android:text="قيد الانتظار"
+                android:text="@string/filter_pending"
                 android:textColor="#424242"
                 android:textSize="13sp" />
 
@@ -101,7 +101,7 @@
                 android:backgroundTint="#E0E0E0"
                 android:paddingHorizontal="16dp"
                 android:paddingVertical="8dp"
-                android:text="المنتهية (48h)"
+                android:text="@string/filter_expired"
                 android:textColor="#424242"
                 android:textSize="13sp" />
         </LinearLayout>

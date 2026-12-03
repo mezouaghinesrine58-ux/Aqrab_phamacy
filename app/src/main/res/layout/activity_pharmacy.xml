@@ -281,11 +281,17 @@
                             android:src="@drawable/ic_add_circle"
                             android:contentDescription="@string/todo" />
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:singleLine="true"
                             android:text="@string/add"
-                            android:textSize="11sp" />
+                            android:textSize="10sp"
+                            app:autoSizeMaxTextSize="11sp"
+                            app:autoSizeMinTextSize="8sp"
+                            app:autoSizeTextType="uniform" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -304,11 +310,17 @@
                             android:src="@drawable/ic_remove_circle"
                             android:contentDescription="@string/todo" />
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:singleLine="true"
                             android:text="@string/sell"
-                            android:textSize="11sp" />
+                            android:textSize="10sp"
+                            app:autoSizeMaxTextSize="11sp"
+                            app:autoSizeMinTextSize="8sp"
+                            app:autoSizeTextType="uniform" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -343,11 +355,17 @@
                                 android:visibility="gone" />
                         </FrameLayout>
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:singleLine="true"
                             android:text="@string/reservations"
-                            android:textSize="11sp" />
+                            android:textSize="10sp"
+                            app:autoSizeMaxTextSize="11sp"
+                            app:autoSizeMinTextSize="8sp"
+                            app:autoSizeTextType="uniform" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -366,11 +384,17 @@
                             android:src="@drawable/ic_stock_adjustment"
                             android:contentDescription="@string/todo" />
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:singleLine="true"
                             android:text="@string/stock"
-                            android:textSize="11sp" />
+                            android:textSize="10sp"
+                            app:autoSizeMaxTextSize="11sp"
+                            app:autoSizeMinTextSize="8sp"
+                            app:autoSizeTextType="uniform" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -390,11 +414,17 @@
                             app:tint="#FFC107"
                             android:contentDescription="@string/todo" />
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:singleLine="true"
                             android:text="@string/history"
-                            android:textSize="11sp" />
+                            android:textSize="10sp"
+                            app:autoSizeMaxTextSize="11sp"
+                            app:autoSizeMinTextSize="8sp"
+                            app:autoSizeTextType="uniform" />
                     </LinearLayout>
 
                 </LinearLayout>

@@ -117,7 +117,7 @@
                     android:foreground="?attr/selectableItemBackground"
                     android:paddingHorizontal="16dp"
                     android:paddingVertical="12dp"
-                    android:text="💊 ما هي دواعي استخدام دواء الباراسيتامول؟"
+                    android:text="💊 What are the indications for Paracetamol?"
                     android:textColor="#2E5A44"
                     android:textSize="14sp" />
 
@@ -132,7 +132,7 @@
                     android:foreground="?attr/selectableItemBackground"
                     android:paddingHorizontal="16dp"
                     android:paddingVertical="12dp"
-                    android:text="📷 التقاط صورة لوصفة طبية وتحليل مكوناتها"
+                    android:text="📷 Take a photo of a prescription and analyze its components"
                     android:textColor="#2E5A44"
                     android:textSize="14sp" />
 
@@ -146,7 +146,7 @@
                     android:foreground="?attr/selectableItemBackground"
                     android:paddingHorizontal="16dp"
                     android:paddingVertical="12dp"
-                    android:text="🔍 ما الفرق بين أدوية الضغط وأدوية السكري؟"
+                    android:text="🔍 What is the difference between blood pressure and diabetes medications?"
                     android:textColor="#2E5A44"
                     android:textSize="14sp" />
             </LinearLayout>

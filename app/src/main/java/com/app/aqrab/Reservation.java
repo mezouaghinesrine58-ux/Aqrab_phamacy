@@ -92,10 +92,10 @@ public class Reservation {
         }
         long diff = expiresAt - System.currentTimeMillis();
         if (diff <= 0) {
-            return "منتهي الصلاحية";
+            return "Expired";
         }
         long hours = diff / (3600 * 1000);
         long mins = (diff % (3600 * 1000)) / (60 * 1000);
-        return String.format(java.util.Locale.getDefault(), "متبقي: %d س %02d د", hours, mins);
+        return String.format(java.util.Locale.getDefault(), "Remaining: %dh %02dm", hours, mins);
     }
 }

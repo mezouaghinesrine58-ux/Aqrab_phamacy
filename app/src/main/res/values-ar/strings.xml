@@ -255,7 +255,7 @@
     <string name="pharmacy_reservations_title">طلبات حجز الأدوية</string>
     <string name="confirm_reservation">تأكيد الحجز</string>
     <string name="reject_reservation">رفض الطلب</string>
-    <string name="mark_as_completed">استلام المريض للدواء</string>
+    <string name="mark_as_completed">تم الاستلام</string>
     <string name="cancel_reservation">إلغاء الحجز</string>
     <string name="no_reservations_found">لا توجد طلبات حجز حالياً</string>
     <string name="enter_full_name_error">يرجى كتابة الاسم الكامل كما في بطاقة التعريف أو بطاقة الشفاء</string>
@@ -277,6 +277,11 @@
     <string name="reservation_completed_notice">تم تحديث حالة الحجز إلى مستلم بنجاح</string>
     <string name="prescription_parsed_qty">تم استخراج عدد العلب من الوصفة تلقائياً: %1$d علبة</string>
     <string name="chip_confirmed_label">المؤكدة (تم الاستلام)</string>
+    <string name="filter_all">الكل</string>
+    <string name="filter_pending">قيد الانتظار</string>
+    <string name="filter_expired">المنتهية (48h)</string>
+    <string name="remaining_time_48h">متبقي: %1$d س %2$02d د (مهلة 48h)</string>
+    <string name="call">اتصال</string>
     <string name="pharmacy_label">الصيدلية: %1$s</string>
     <string name="full_name_label">الاسم الكامل: %1$s</string>
     <string name="phone_number_label">رقم الهاتف: %1$s</string>

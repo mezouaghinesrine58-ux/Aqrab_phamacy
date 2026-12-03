@@ -58,7 +58,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="استخدم الإصبعين للتكبير والتصغير أو انقر مرتين 🔍"
+            android:text="Pinch to zoom or double tap 🔍"
             android:textColor="#E0E0E0"
             android:textSize="12sp" />
 
@@ -88,7 +88,7 @@
                 android:background="@drawable/card_scan_bg"
                 android:backgroundTint="#2E5A44"
                 android:paddingHorizontal="16dp"
-                android:text="إعادة الضبط"
+                android:text="Reset"
                 android:textColor="#FFFFFF"
                 android:textSize="13sp"
                 android:textStyle="bold" />

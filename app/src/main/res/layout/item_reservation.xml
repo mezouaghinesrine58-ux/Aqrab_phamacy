@@ -37,7 +37,7 @@
                 android:textColor="#212121"
                 android:textSize="16sp"
                 android:textStyle="bold"
-                tools:text="محمد الأمين" />
+                tools:text="John Doe" />
 
             <TextView
                 android:id="@+id/tv_res_status"
@@ -50,7 +50,7 @@
                 android:textColor="#FF9800"
                 android:textSize="12sp"
                 android:textStyle="bold"
-                tools:text="في انتظار الرد" />
+                tools:text="Pending Response" />
         </LinearLayout>
 
         <TextView
@@ -73,7 +73,7 @@
             android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone"
-            tools:text="متبقي: 47س 30د (مهلة 48h)"
+            tools:text="Remaining: 47h 30m (48h deadline)"
             tools:visibility="visible" />
 
         <View
@@ -129,7 +129,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
-                    android:text="اتصال"
+                    android:text="@string/call"
                     android:textColor="#4CAF50"
                     android:textSize="12sp"
                     android:textStyle="bold" />

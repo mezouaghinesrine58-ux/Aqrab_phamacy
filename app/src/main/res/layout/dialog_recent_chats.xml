@@ -27,7 +27,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:text="المحادثات السابقة"
+            android:text="Previous Chats"
             android:textColor="#2E5A44"
             android:textSize="18sp"
             android:textStyle="bold" />
@@ -37,7 +37,7 @@
             style="@style/Widget.MaterialComponents.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="+ محادثة جديدة"
+            android:text="+ New Chat"
             android:textColor="#2E5A44"
             android:textSize="13sp" />
     </LinearLayout>
@@ -62,7 +62,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:padding="32dp"
-        android:text="لا توجد محادثات سابقة محفوظة"
+        android:text="No previous saved chats"
         android:textColor="#9E9E9E"
         android:textSize="14sp"
         android:visibility="gone" />
