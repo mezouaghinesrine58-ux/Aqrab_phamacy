@@ -171,6 +171,8 @@
     <string name="failed_reset_email">Failed to send reset email</string>
     <string name="enter_email_reset">Please enter your email to reset password</string>
     <string name="select_role">Please select a user role first</string>
+    <string name="select_role_title">Select Account Type</string>
+    <string name="select_role_subtitle">Please select your account type to proceed</string>
     <string name="login_to_review">Please login to post a review</string>
     <string name="select_rating">Please select a rating</string>
     <string name="review_posted">Review posted successfully!</string>

@@ -167,6 +167,8 @@
     <string name="failed_reset_email">Échec de l\'envoi de l\'e-mail de réinitialisation</string>
     <string name="enter_email_reset">Veuillez entrer votre e-mail pour réinitialiser le mot de passe</string>
     <string name="select_role">Veuillez d\'abord sélectionner un rôle d\'utilisateur</string>
+    <string name="select_role_title">Sélectionnez le type de compte</string>
+    <string name="select_role_subtitle">Veuillez sélectionner votre type de compte pour continuer</string>
     <string name="login_to_review">Veuillez vous connecter pour publier un avis</string>
     <string name="select_rating">Veuillez sélectionner une note</string>
     <string name="review_posted">Avis publié avec succès !</string>

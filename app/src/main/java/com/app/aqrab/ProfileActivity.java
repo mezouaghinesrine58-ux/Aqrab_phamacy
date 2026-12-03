@@ -93,32 +93,53 @@ public class ProfileActivity extends AppCompatActivity {
     private void loadProfileData() {
         if (mAuth.getCurrentUser() == null) return;
         String userId = mAuth.getCurrentUser().getUid();
+        String userEmail = mAuth.getCurrentUser().getEmail();
 
-        db.collection("Pharmacies")
-                .whereEqualTo("ownerId", userId)
-                .get()
-                .addOnSuccessListener(queryDocumentSnapshots -> {
-                    if (!queryDocumentSnapshots.isEmpty()) {
-                        // الحصول على المعرف والبيانات لأول وثيقة مطابقة
-                        pharmacyDocId = queryDocumentSnapshots.getDocuments().get(0).getId();
-                        Map<String, Object> data = queryDocumentSnapshots.getDocuments().get(0).getData();
-
-                        if (data != null) {
-                            // تعبئة حقول الواجهة بالبيانات المسترجعة
-                            etPharmacyName.setText((String) data.get("pharmacyName"));
-                            etOwnerName.setText((String) data.get("ownerName"));
-                            etPhone.setText((String) data.get("phone"));
-                            etAddress.setText((String) data.get("address"));
-                            etDescription.setText((String) data.get("description"));
-
-                            // تحميل صورة الصيدلية باستخدام مكتبة Glide إذا وجد الرابط
-                            String photoUrl = (String) data.get("photoUrl");
-                            if (photoUrl != null && !photoUrl.isEmpty()) {
-                                Glide.with(this).load(photoUrl).circleCrop().into(ivPharmacyPhoto);
+        db.collection("Pharmacies").document(userId).get().addOnSuccessListener(doc -> {
+            if (doc.exists()) {
+                pharmacyDocId = userId;
+                if (doc.getString("ownerId") == null) {
+                    db.collection("Pharmacies").document(userId).update("ownerId", userId, "role", "Pharmacy");
+                }
+                populateProfileData(doc.getData());
+            } else {
+                db.collection("Pharmacies")
+                        .whereEqualTo("ownerId", userId)
+                        .get()
+                        .addOnSuccessListener(queryDocumentSnapshots -> {
+                            if (!queryDocumentSnapshots.isEmpty()) {
+                                pharmacyDocId = queryDocumentSnapshots.getDocuments().get(0).getId();
+                                populateProfileData(queryDocumentSnapshots.getDocuments().get(0).getData());
+                            } else if (userEmail != null && !userEmail.isEmpty()) {
+                                db.collection("Pharmacies").whereEqualTo("email", userEmail).get().addOnSuccessListener(queryE -> {
+                                    if (!queryE.isEmpty()) {
+                                        com.google.firebase.firestore.DocumentSnapshot eDoc = queryE.getDocuments().get(0);
+                                        pharmacyDocId = eDoc.getId();
+                                        eDoc.getReference().update("ownerId", userId, "role", "Pharmacy");
+                                        populateProfileData(eDoc.getData());
+                                    }
+                                });
                             }
-                        }
-                    }
-                });
+                        });
+            }
+        });
+    }
+
+    private void populateProfileData(Map<String, Object> data) {
+        if (data != null) {
+            String pName = (String) data.get("pharmacyName");
+            if (pName == null || pName.isEmpty()) pName = (String) data.get("fullName");
+            etPharmacyName.setText(pName);
+            etOwnerName.setText((String) data.get("ownerName"));
+            etPhone.setText((String) data.get("phone"));
+            etAddress.setText((String) data.get("address"));
+            etDescription.setText((String) data.get("description"));
+
+            String photoUrl = (String) data.get("photoUrl");
+            if (photoUrl != null && !photoUrl.isEmpty()) {
+                Glide.with(this).load(photoUrl).circleCrop().into(ivPharmacyPhoto);
+            }
+        }
     }
 
     // حفظ أو تحديث بيانات الملف الشخصي في Firestore
@@ -140,15 +161,29 @@ public class ProfileActivity extends AppCompatActivity {
         // تحضير الخريطة (Map) بالبيانات المراد تحديثها
         Map<String, Object> updates = new HashMap<>();
         updates.put("pharmacyName", name);
+        updates.put("fullName", name);
         updates.put("ownerName", owner);
         updates.put("phone", phone);
         updates.put("address", address);
         updates.put("description", description);
 
+        String userId = mAuth.getCurrentUser() != null ? mAuth.getCurrentUser().getUid() : null;
+        if (userId != null) {
+            updates.put("ownerId", userId);
+            updates.put("role", "Pharmacy");
+            getSharedPreferences("AqrabPrefs", MODE_PRIVATE).edit()
+                    .putString("pharmacy_name", name)
+                    .putString("user_name", name)
+                    .apply();
+        }
+        if (pharmacyDocId == null && userId != null) {
+            pharmacyDocId = userId;
+        }
+
         if (pharmacyDocId != null) {
-            // تحديث الوثيقة الموجودة مسبقاً
+            // تحديث الوثيقة الموجودة مسبقاً أو إنشاؤها إذا لم تكن موجودة
             db.collection("Pharmacies").document(pharmacyDocId)
-                    .update(updates)
+                    .set(updates, com.google.firebase.firestore.SetOptions.merge())
                     .addOnSuccessListener(aVoid -> {
                         Toast.makeText(this, "Profile updated successfully", Toast.LENGTH_SHORT).show();
                         finish();
@@ -157,15 +192,6 @@ public class ProfileActivity extends AppCompatActivity {
                         btnSave.setEnabled(true);
                         btnSave.setText("Update Profile");
                         Toast.makeText(this, "Update failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                    });
-        } else {
-            // في حال عدم وجود وثيقة (حالة استثنائية)، يتم إنشاء وثيقة جديدة
-            String userId = mAuth.getCurrentUser().getUid();
-            updates.put("ownerId", userId);
-            db.collection("Pharmacies").add(updates)
-                    .addOnSuccessListener(documentReference -> {
-                        Toast.makeText(this, "Profile created successfully", Toast.LENGTH_SHORT).show();
-                        finish();
                     });
         }
     }

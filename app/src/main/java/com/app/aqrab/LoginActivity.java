@@ -1,4 +1,5 @@
 package com.app.aqrab;
+
 import android.annotation.SuppressLint; 
 import android.app.Activity; 
 import android.content.Context;
@@ -18,7 +19,7 @@ import android.widget.TextView;
 import android.widget.Toast; 
 import androidx.activity.result.ActivityResultLauncher; 
 import androidx.activity.result.contract.ActivityResultContracts; 
-import androidx.annotation.NonNull; 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity; 
 
 import com.google.android.gms.auth.api.signin.GoogleSignIn; 
@@ -26,15 +27,16 @@ import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
 import com.google.android.gms.auth.api.signin.GoogleSignInClient; 
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions; 
 import com.google.android.gms.common.api.ApiException; 
-import com.google.android.gms.tasks.OnCompleteListener; 
 import com.google.android.gms.tasks.Task; 
 import com.google.firebase.auth.AuthCredential; 
-import com.google.firebase.auth.AuthResult; 
 import com.google.firebase.auth.FirebaseAuth; 
 import com.google.firebase.auth.FirebaseUser; 
 import com.google.firebase.auth.GoogleAuthProvider; 
 import com.google.firebase.firestore.FirebaseFirestore;
-import com.google.firebase.firestore.DocumentSnapshot;
+
+import java.util.HashMap;
+import java.util.Map;
+
 public class LoginActivity extends AppCompatActivity {
 
     // كائن المصادقة من Firebase
@@ -143,7 +145,6 @@ public class LoginActivity extends AppCompatActivity {
             tvSignUpLink.setText(content); 
             tvSignUpLink.setOnClickListener(v -> {
                 Intent intent = new Intent(LoginActivity.this, SignUpActivity.class); 
-                intent.putExtra("user_role", getIntent().getStringExtra("user_role")); 
                 startActivity(intent);
             });
         }
@@ -151,7 +152,6 @@ public class LoginActivity extends AppCompatActivity {
         // وظيفة زر تسجيل الدخول الأساسي
         Button btnLogin = findViewById(R.id.btn_login_submit);
         btnLogin.setOnClickListener(v -> {
-            String role = getIntent().getStringExtra("user_role"); // الدور المختار (مريض أو صيدلية)
             String email = etEmail.getText().toString().trim();
             String password = etPassword.getText().toString().trim();
             
@@ -172,66 +172,10 @@ public class LoginActivity extends AppCompatActivity {
 
                         if (task.isSuccessful()) {
                             FirebaseUser user = mAuth.getCurrentUser();
-                            String userId = user.getUid();
-                            
-                            // توجيه المستخدم بناءً على الدور المختار وحفظه محلياً
-                            if ("Pharmacy".equals(role)) {
-                                FirebaseFirestore.getInstance().collection("Pharmacies")
-                                        .document(userId).get().addOnSuccessListener(documentSnapshot -> {
-                                            String name = documentSnapshot.getString("pharmacyName");
-                                            if (name == null) name = email.split("@")[0];
-                                            
-                                            // حفظ الدور والاسم محلياً
-                                            getSharedPreferences("AqrabPrefs", MODE_PRIVATE).edit()
-                                                    .putString("user_role", "Pharmacy")
-                                                    .putString("user_name", name)
-                                                    .putString("pharmacy_name", name)
-                                                    .apply();
-                                            
-                                            Intent intent = new Intent(LoginActivity.this, PharmacyActivity.class);
-                                            intent.putExtra("PHARMACY_NAME", name);
-                                            startActivity(intent);
-                                            finish();
-                                        }).addOnFailureListener(e -> {
-                                            String name = email.split("@")[0];
-                                            getSharedPreferences("AqrabPrefs", MODE_PRIVATE).edit()
-                                                    .putString("user_role", "Pharmacy")
-                                                    .putString("user_name", name)
-                                                    .putString("pharmacy_name", name)
-                                                    .apply();
-                                            Intent intent = new Intent(LoginActivity.this, PharmacyActivity.class);
-                                            intent.putExtra("PHARMACY_NAME", name);
-                                            startActivity(intent);
-                                            finish();
-                                        });
-                            } else {
-                                // حفظ الدور كمريض
-                                FirebaseFirestore.getInstance().collection("Users")
-                                        .document(userId).get().addOnSuccessListener(doc -> {
-                                            String name = doc.getString("fullName");
-                                            if (name == null) name = email.split("@")[0];
-                                            
-                                            // حفظ الدور والاسم محلياً
-                                            getSharedPreferences("AqrabPrefs", MODE_PRIVATE).edit()
-                                                    .putString("user_role", "Patient")
-                                                    .putString("user_name", name)
-                                                    .apply();
-                                            
-                                            Intent intent = new Intent(LoginActivity.this, PatientActivity.class);
-                                            intent.putExtra("user_name", name);
-                                            startActivity(intent);
-                                            finish();
-                                        }).addOnFailureListener(e -> {
-                                            String name = email.split("@")[0];
-                                            getSharedPreferences("AqrabPrefs", MODE_PRIVATE).edit()
-                                                    .putString("user_role", "Patient")
-                                                    .putString("user_name", name)
-                                                    .apply();
-                                            Intent intent = new Intent(LoginActivity.this, PatientActivity.class);
-                                            intent.putExtra("user_name", name);
-                                            startActivity(intent);
-                                            finish();
-                                        });
+                            if (user != null) {
+                                String userId = user.getUid();
+                                String defaultName = email.contains("@") ? email.split("@")[0] : email;
+                                checkUserRoleAndNavigate(userId, defaultName, email);
                             }
                         } else {
                             String error = task.getException() != null ? task.getException().getMessage() : "Auth Failed";
@@ -239,7 +183,166 @@ public class LoginActivity extends AppCompatActivity {
                         }
                     });
         });
-    } 
+    }
+
+    private void checkUserRoleAndNavigate(String userId, String defaultName, String email) {
+        android.content.SharedPreferences prefs = getSharedPreferences("AqrabPrefs", MODE_PRIVATE);
+        
+        FirebaseFirestore db = FirebaseFirestore.getInstance();
+        // 1. البحث أولاً في مجموعة الصيدليات "Pharmacies" بالوثيقة المباشرة
+        db.collection("Pharmacies").document(userId).get().addOnSuccessListener(docP -> {
+            if (docP.exists()) {
+                navigateToPharmacy(prefs, docP, userId, defaultName);
+            } else {
+                // 2. البحث في مجموعة "Pharmacies" عبر ownerId
+                db.collection("Pharmacies").whereEqualTo("ownerId", userId).get().addOnSuccessListener(queryP -> {
+                    if (!queryP.isEmpty()) {
+                        navigateToPharmacy(prefs, queryP.getDocuments().get(0), userId, defaultName);
+                    } else {
+                        // 3. البحث في مجموعة "Pharmacies" عبر البريد الإلكتروني (في حال تم إنشاؤها بمعرف مختلف)
+                        if (!TextUtils.isEmpty(email)) {
+                            db.collection("Pharmacies").whereEqualTo("email", email).get().addOnSuccessListener(queryE -> {
+                                if (!queryE.isEmpty()) {
+                                    com.google.firebase.firestore.DocumentSnapshot eDoc = queryE.getDocuments().get(0);
+                                    eDoc.getReference().update("ownerId", userId, "role", "Pharmacy");
+                                    navigateToPharmacy(prefs, eDoc, userId, defaultName);
+                                } else {
+                                    checkUsersCollection(db, prefs, userId, defaultName, email);
+                                }
+                            }).addOnFailureListener(e -> checkUsersCollection(db, prefs, userId, defaultName, email));
+                        } else {
+                            checkUsersCollection(db, prefs, userId, defaultName, email);
+                        }
+                    }
+                }).addOnFailureListener(e -> checkUsersCollection(db, prefs, userId, defaultName, email));
+            }
+        }).addOnFailureListener(e -> checkUsersCollection(db, prefs, userId, defaultName, email));
+    }
+
+    private void navigateToPharmacy(android.content.SharedPreferences prefs, com.google.firebase.firestore.DocumentSnapshot docP, String userId, String defaultName) {
+        String fetchedPName = docP.getString("pharmacyName");
+        if (TextUtils.isEmpty(fetchedPName)) fetchedPName = docP.getString("fullName");
+        String pName = TextUtils.isEmpty(fetchedPName) ? defaultName : fetchedPName;
+
+        if (docP.getString("ownerId") == null) {
+            docP.getReference().update("ownerId", userId, "role", "Pharmacy");
+        }
+
+        prefs.edit()
+                .putString("user_role", "Pharmacy")
+                .putString("user_name", pName)
+                .putString("pharmacy_name", pName)
+                .apply();
+
+        Intent intent = new Intent(LoginActivity.this, PharmacyActivity.class);
+        intent.putExtra("PHARMACY_NAME", pName);
+        startActivity(intent);
+        finish();
+    }
+
+    private void checkUsersCollection(FirebaseFirestore db, android.content.SharedPreferences prefs, String userId, String defaultName, String email) {
+        db.collection("Users").document(userId).get().addOnSuccessListener(doc -> {
+            if (doc.exists()) {
+                String role = doc.getString("role");
+                if ("Pharmacy".equalsIgnoreCase(role)) {
+                    String pName = doc.getString("pharmacyName");
+                    if (TextUtils.isEmpty(pName)) pName = doc.getString("fullName");
+                    if (TextUtils.isEmpty(pName)) pName = defaultName;
+
+                    prefs.edit()
+                            .putString("user_role", "Pharmacy")
+                            .putString("user_name", pName)
+                            .putString("pharmacy_name", pName)
+                            .apply();
+
+                    Intent intent = new Intent(LoginActivity.this, PharmacyActivity.class);
+                    intent.putExtra("PHARMACY_NAME", pName);
+                    startActivity(intent);
+                    finish();
+                } else {
+                    String fetchedName = doc.getString("fullName");
+                    String name = TextUtils.isEmpty(fetchedName) ? defaultName : fetchedName;
+
+                    prefs.edit()
+                            .putString("user_role", "Patient")
+                            .putString("user_name", name)
+                            .apply();
+
+                    Intent intent = new Intent(LoginActivity.this, PatientActivity.class);
+                    intent.putExtra("user_name", name);
+                    startActivity(intent);
+                    finish();
+                }
+            } else {
+                showRoleSelectionDialog(userId, defaultName, email);
+            }
+        }).addOnFailureListener(e -> showRoleSelectionDialog(userId, defaultName, email));
+    }
+
+    private void showRoleSelectionDialog(String userId, String defaultName, String email) {
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_select_role, null);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(dialogView)
+                .setCancelable(false)
+                .create();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+
+        View btnPatient = dialogView.findViewById(R.id.btn_dialog_patient);
+        View btnPharmacy = dialogView.findViewById(R.id.btn_dialog_pharmacy);
+
+        btnPatient.setOnClickListener(v -> {
+            dialog.dismiss();
+            android.content.SharedPreferences prefs = getSharedPreferences("AqrabPrefs", MODE_PRIVATE);
+            Map<String, Object> userData = new HashMap<>();
+            userData.put("fullName", defaultName);
+            userData.put("email", email);
+            userData.put("role", "Patient");
+            userData.put("createdAt", System.currentTimeMillis());
+
+            FirebaseFirestore.getInstance().collection("Users").document(userId).set(userData)
+                    .addOnSuccessListener(aVoid -> {
+                        prefs.edit()
+                                .putString("user_role", "Patient")
+                                .putString("user_name", defaultName)
+                                .apply();
+                        Intent intent = new Intent(LoginActivity.this, PatientActivity.class);
+                        intent.putExtra("user_name", defaultName);
+                        startActivity(intent);
+                        finish();
+                    });
+        });
+
+        btnPharmacy.setOnClickListener(v -> {
+            dialog.dismiss();
+            android.content.SharedPreferences prefs = getSharedPreferences("AqrabPrefs", MODE_PRIVATE);
+            Map<String, Object> userData = new HashMap<>();
+            userData.put("pharmacyName", defaultName);
+            userData.put("fullName", defaultName);
+            userData.put("ownerId", userId);
+            userData.put("email", email);
+            userData.put("role", "Pharmacy");
+            userData.put("createdAt", System.currentTimeMillis());
+
+            FirebaseFirestore.getInstance().collection("Pharmacies").document(userId).set(userData)
+                    .addOnSuccessListener(aVoid -> {
+                        FirebaseFirestore.getInstance().collection("Users").document(userId).set(userData);
+                        prefs.edit()
+                                .putString("user_role", "Pharmacy")
+                                .putString("user_name", defaultName)
+                                .putString("pharmacy_name", defaultName)
+                                .apply();
+                        Intent intent = new Intent(LoginActivity.this, PharmacyActivity.class);
+                        intent.putExtra("PHARMACY_NAME", defaultName);
+                        startActivity(intent);
+                        finish();
+                    });
+        });
+
+        dialog.show();
+    }
 
     // دالة فتح واجهة اختيار حساب جوجل
     private void signInWithGoogle() {
@@ -256,21 +359,11 @@ public class LoginActivity extends AppCompatActivity {
                 .addOnCompleteListener(this, task -> {
                     if (task.isSuccessful()) { 
                         FirebaseUser user = mAuth.getCurrentUser(); 
-                        String displayName = (user != null && user.getDisplayName() != null) ? user.getDisplayName() : "User";
-                        String role = getIntent().getStringExtra("user_role"); 
-                        
-                        if ("Pharmacy".equals(role)) {
-                            getSharedPreferences("AqrabPrefs", MODE_PRIVATE).edit().putString("user_role", "Pharmacy").apply();
-                            Intent intent = new Intent(LoginActivity.this, PharmacyActivity.class);
-                            intent.putExtra("PHARMACY_NAME", displayName);
-                            startActivity(intent);
-                        } else {
-                            getSharedPreferences("AqrabPrefs", MODE_PRIVATE).edit().putString("user_role", "Patient").apply();
-                            Intent intent = new Intent(LoginActivity.this, PatientActivity.class);
-                            intent.putExtra("user_name", displayName);
-                            startActivity(intent);
+                        if (user != null) {
+                            String displayName = (user.getDisplayName() != null) ? user.getDisplayName() : "User";
+                            String email = (user.getEmail() != null) ? user.getEmail() : "";
+                            checkUserRoleAndNavigate(user.getUid(), displayName, email);
                         }
-                        finish();
                     } else {
                         Toast.makeText(LoginActivity.this, "Authentication failed", Toast.LENGTH_SHORT).show();
                     }

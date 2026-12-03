@@ -93,57 +93,89 @@ public class StockActivity extends AppCompatActivity {
     private void fetchStock() {
         if (mAuth.getCurrentUser() == null) return;
         String userId = mAuth.getCurrentUser().getUid();
+        String userEmail = mAuth.getCurrentUser().getEmail();
         
         progressBar.setVisibility(View.VISIBLE);
 
-        db.collection("Pharmacies")
-                .whereEqualTo("ownerId", userId)
-                .get()
-                .addOnSuccessListener(queryDocumentSnapshots -> {
-                    if (!queryDocumentSnapshots.isEmpty()) {
-                        currentPharmacyId = queryDocumentSnapshots.getDocuments().get(0).getId();
-                        
-                        db.collection("Pharmacies").document(currentPharmacyId)
-                                .collection("Inventory")
-                                .get()
-                                .addOnSuccessListener(inventorySnapshots -> {
-                                    progressBar.setVisibility(View.GONE);
-                                    allStockItems.clear();
-
-                                    for (QueryDocumentSnapshot doc : inventorySnapshots) {
-                                        Object qtyObj = doc.get("quantity");
-                                        int qty = 0;
-                                        if (qtyObj != null) {
-                                            try {
-                                                qty = Integer.parseInt(qtyObj.toString());
-                                            } catch (Exception ignored) {}
-                                        }
-
-                                        boolean isLowStock = (qty < 10);
-                                        boolean isExpiring = isExpiringSoon(doc.getString("expiryDate"));
-
-                                        if (alertsOnly && !isLowStock && !isExpiring) {
-                                            continue;
-                                        }
-
-                                        allStockItems.add(doc);
+        db.collection("Pharmacies").document(userId).get().addOnSuccessListener(doc -> {
+            if (doc.exists()) {
+                currentPharmacyId = userId;
+                if (doc.getString("ownerId") == null) {
+                    db.collection("Pharmacies").document(userId).update("ownerId", userId, "role", "Pharmacy");
+                }
+                loadInventoryForPharmacy(currentPharmacyId);
+            } else {
+                db.collection("Pharmacies")
+                        .whereEqualTo("ownerId", userId)
+                        .get()
+                        .addOnSuccessListener(queryDocumentSnapshots -> {
+                            if (!queryDocumentSnapshots.isEmpty()) {
+                                currentPharmacyId = queryDocumentSnapshots.getDocuments().get(0).getId();
+                                loadInventoryForPharmacy(currentPharmacyId);
+                            } else if (userEmail != null && !userEmail.isEmpty()) {
+                                db.collection("Pharmacies").whereEqualTo("email", userEmail).get().addOnSuccessListener(queryE -> {
+                                    if (!queryE.isEmpty()) {
+                                        com.google.firebase.firestore.DocumentSnapshot eDoc = queryE.getDocuments().get(0);
+                                        currentPharmacyId = eDoc.getId();
+                                        eDoc.getReference().update("ownerId", userId, "role", "Pharmacy");
+                                        loadInventoryForPharmacy(currentPharmacyId);
+                                    } else {
+                                        progressBar.setVisibility(View.GONE);
+                                        Toast.makeText(this, "no pharmacy is associated with this account", Toast.LENGTH_SHORT).show();
                                     }
-
-                                    String query = etSearch != null ? etSearch.getText().toString() : "";
-                                    filterStockList(query);
-                                })
-                                .addOnFailureListener(e -> {
+                                }).addOnFailureListener(e -> {
                                     progressBar.setVisibility(View.GONE);
-                                    Toast.makeText(this, "error in retrieving inventory " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                                    Toast.makeText(this, "database error " + e.getMessage(), Toast.LENGTH_SHORT).show();
                                 });
-                    } else {
-                        progressBar.setVisibility(View.GONE);
-                        Toast.makeText(this, "no pharmacy is associated with this account", Toast.LENGTH_SHORT).show();
+                            } else {
+                                progressBar.setVisibility(View.GONE);
+                                Toast.makeText(this, "no pharmacy is associated with this account", Toast.LENGTH_SHORT).show();
+                            }
+                        })
+                        .addOnFailureListener(e -> {
+                            progressBar.setVisibility(View.GONE);
+                            Toast.makeText(this, "database error " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        });
+            }
+        }).addOnFailureListener(e -> {
+            progressBar.setVisibility(View.GONE);
+            Toast.makeText(this, "database error " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private void loadInventoryForPharmacy(String pharmacyId) {
+        db.collection("Pharmacies").document(pharmacyId)
+                .collection("Inventory")
+                .get()
+                .addOnSuccessListener(inventorySnapshots -> {
+                    progressBar.setVisibility(View.GONE);
+                    allStockItems.clear();
+
+                    for (QueryDocumentSnapshot doc : inventorySnapshots) {
+                        Object qtyObj = doc.get("quantity");
+                        int qty = 0;
+                        if (qtyObj != null) {
+                            try {
+                                qty = Integer.parseInt(qtyObj.toString());
+                            } catch (Exception ignored) {}
+                        }
+
+                        boolean isLowStock = (qty < 10);
+                        boolean isExpiring = isExpiringSoon(doc.getString("expiryDate"));
+
+                        if (alertsOnly && !isLowStock && !isExpiring) {
+                            continue;
+                        }
+
+                        allStockItems.add(doc);
                     }
+
+                    String query = etSearch != null ? etSearch.getText().toString() : "";
+                    filterStockList(query);
                 })
                 .addOnFailureListener(e -> {
                     progressBar.setVisibility(View.GONE);
-                    Toast.makeText(this, "database error " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, "error in retrieving inventory " + e.getMessage(), Toast.LENGTH_SHORT).show();
                 });
     }
 

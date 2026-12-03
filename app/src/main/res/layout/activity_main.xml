@@ -111,7 +111,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="24dp"
-        android:layout_marginBottom="150dp"
+        android:layout_marginBottom="135dp"
         android:background="@drawable/btn_login_bg"
         android:clickable="true"
         android:focusable="true"
@@ -196,44 +196,6 @@
                 android:textColor="#C8D5C9"
                 android:textSize="14sp" />
         </LinearLayout>
-    </LinearLayout>
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="16dp"
-        android:layout_marginStart="24dp"
-        android:layout_marginEnd="24dp"
-        android:weightSum="2"
-        app:layout_constraintTop_toBottomOf="@+id/btn_log_in"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        tools:ignore="MissingConstraints">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_patient"
-            android:layout_width="0dp"
-            android:layout_height="55dp"
-            android:layout_weight="1"
-            android:text="@string/role_patient"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:layout_marginEnd="4dp"
-            app:backgroundTint="#2E5A44"
-            app:cornerRadius="8dp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_pharmacy"
-            android:layout_width="0dp"
-            android:layout_height="55dp"
-            android:layout_weight="1"
-            android:text="@string/role_pharmacy"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:layout_marginStart="4dp"
-            app:backgroundTint="#2E5A44"
-            app:cornerRadius="8dp" />
-
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -225,25 +225,15 @@ public class AddMedicineActivity extends AppCompatActivity {
             if (editPharmacyId != null && !editPharmacyId.isEmpty()) {
                 updateMedicineInFirestore(editPharmacyId, editMedicineId, medicine);
             } else {
-                db.collection("Pharmacies")
-                        .whereEqualTo("ownerId", userId)
-                        .limit(1)
-                        .get()
-                        .addOnSuccessListener(queryDocumentSnapshots -> {
-                            if (!queryDocumentSnapshots.isEmpty()) {
-                                String pharmacyDocId = queryDocumentSnapshots.getDocuments().get(0).getId();
-                                updateMedicineInFirestore(pharmacyDocId, editMedicineId, medicine);
-                            } else {
-                                btnSave.setEnabled(true);
-                                btnSave.setText(R.string.edit);
-                                Toast.makeText(this, "No matching Pharmacy found.", Toast.LENGTH_LONG).show();
-                            }
-                        })
-                        .addOnFailureListener(e -> {
-                            btnSave.setEnabled(true);
-                            btnSave.setText(R.string.edit);
-                            Toast.makeText(this, "Database error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                        });
+                findPharmacyDoc(userId, (pharmacyDocId, pharmacyName) -> {
+                    if (pharmacyDocId != null) {
+                        updateMedicineInFirestore(pharmacyDocId, editMedicineId, medicine);
+                    } else {
+                        btnSave.setEnabled(true);
+                        btnSave.setText(R.string.edit);
+                        Toast.makeText(this, "No matching Pharmacy found.", Toast.LENGTH_LONG).show();
+                    }
+                });
             }
             return;
         }
@@ -253,43 +243,80 @@ public class AddMedicineActivity extends AppCompatActivity {
         btnSave.setEnabled(false); // تعطيل الزر لمنع الإضافة المتكررة
         btnSave.setText("Checking Access...");
 
-        // 1. البحث عن الصيدلية التي يمتلكها المستخدم الحالي
-        db.collection("Pharmacies")
-                .whereEqualTo("ownerId", userId)
-                .limit(1)
-                .get()
-                .addOnSuccessListener(queryDocumentSnapshots -> {
-                    if (!queryDocumentSnapshots.isEmpty()) {
-                        String pharmacyDocId = queryDocumentSnapshots.getDocuments().get(0).getId();
-                        String pharmacyName = queryDocumentSnapshots.getDocuments().get(0).getString("pharmacyName");
-                        
-                        // 2. إضافة الدواء لمجموعة Inventory التابعة لهذه الصيدلية
-                        db.collection("Pharmacies").document(pharmacyDocId)
-                                .collection("Inventory")
-                                .add(medicine)
-                                .addOnSuccessListener(documentReference -> {
-                                    // التحقق من وجود طلبات لهذا الدواء وتنبيه المستخدمين
-                                    checkPendingRequests(name, pharmacyName, pharmacyDocId);
-                                    
-                                    Toast.makeText(AddMedicineActivity.this, "Successfully added to " + pharmacyName, Toast.LENGTH_LONG).show();
-                                    finish(); // العودة للشاشة السابقة بعد النجاح
-                                })
-                                .addOnFailureListener(e -> {
-                                    btnSave.setEnabled(true);
-                                    btnSave.setText("Save Medicine");
-                                    Toast.makeText(this, "Failed to save: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                                });
-                    } else {
-                        btnSave.setEnabled(true);
-                        btnSave.setText("Save Medicine");
-                        Toast.makeText(this, "No matching Pharmacy found.", Toast.LENGTH_LONG).show();
-                    }
-                })
-                .addOnFailureListener(e -> {
-                    btnSave.setEnabled(true);
-                    btnSave.setText("Save Medicine");
-                    Toast.makeText(this, "Database error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                });
+        findPharmacyDoc(userId, (pharmacyDocId, pharmacyName) -> {
+            if (pharmacyDocId != null) {
+                db.collection("Pharmacies").document(pharmacyDocId)
+                        .collection("Inventory")
+                        .add(medicine)
+                        .addOnSuccessListener(documentReference -> {
+                            checkPendingRequests(name, pharmacyName, pharmacyDocId);
+                            Toast.makeText(AddMedicineActivity.this, "Successfully added to " + pharmacyName, Toast.LENGTH_LONG).show();
+                            finish();
+                        })
+                        .addOnFailureListener(e -> {
+                            btnSave.setEnabled(true);
+                            btnSave.setText("Save Medicine");
+                            Toast.makeText(this, "Failed to save: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        });
+            } else {
+                btnSave.setEnabled(true);
+                btnSave.setText("Save Medicine");
+                Toast.makeText(this, "No matching Pharmacy found.", Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private interface OnPharmacyFound {
+        void onFound(String pharmacyDocId, String pharmacyName);
+    }
+
+    private void findPharmacyDoc(String userId, OnPharmacyFound listener) {
+        db.collection("Pharmacies").document(userId).get().addOnSuccessListener(doc -> {
+            if (doc.exists()) {
+                String pName = doc.getString("pharmacyName");
+                if (TextUtils.isEmpty(pName)) pName = doc.getString("fullName");
+                if (TextUtils.isEmpty(pName)) pName = "Pharmacy";
+                if (doc.getString("ownerId") == null) {
+                    db.collection("Pharmacies").document(userId).update("ownerId", userId, "role", "Pharmacy");
+                }
+                listener.onFound(userId, pName);
+            } else {
+                db.collection("Pharmacies")
+                        .whereEqualTo("ownerId", userId)
+                        .limit(1)
+                        .get()
+                        .addOnSuccessListener(queryDocumentSnapshots -> {
+                            if (!queryDocumentSnapshots.isEmpty()) {
+                                com.google.firebase.firestore.DocumentSnapshot pDoc = queryDocumentSnapshots.getDocuments().get(0);
+                                String pharmacyDocId = pDoc.getId();
+                                String pharmacyName = pDoc.getString("pharmacyName");
+                                if (TextUtils.isEmpty(pharmacyName)) pharmacyName = pDoc.getString("fullName");
+                                if (TextUtils.isEmpty(pharmacyName)) pharmacyName = "Pharmacy";
+                                listener.onFound(pharmacyDocId, pharmacyName);
+                            } else {
+                                String userEmail = mAuth.getCurrentUser() != null ? mAuth.getCurrentUser().getEmail() : null;
+                                if (userEmail != null && !userEmail.isEmpty()) {
+                                    db.collection("Pharmacies").whereEqualTo("email", userEmail).limit(1).get().addOnSuccessListener(queryE -> {
+                                        if (!queryE.isEmpty()) {
+                                            com.google.firebase.firestore.DocumentSnapshot eDoc = queryE.getDocuments().get(0);
+                                            String pharmacyDocId = eDoc.getId();
+                                            String pharmacyName = eDoc.getString("pharmacyName");
+                                            if (TextUtils.isEmpty(pharmacyName)) pharmacyName = eDoc.getString("fullName");
+                                            if (TextUtils.isEmpty(pharmacyName)) pharmacyName = "Pharmacy";
+                                            eDoc.getReference().update("ownerId", userId, "role", "Pharmacy");
+                                            listener.onFound(pharmacyDocId, pharmacyName);
+                                        } else {
+                                            listener.onFound(null, null);
+                                        }
+                                    }).addOnFailureListener(e -> listener.onFound(null, null));
+                                } else {
+                                    listener.onFound(null, null);
+                                }
+                            }
+                        })
+                        .addOnFailureListener(e -> listener.onFound(null, null));
+            }
+        }).addOnFailureListener(e -> listener.onFound(null, null));
     }
 
     private void updateMedicineInFirestore(String phId, String medId, Map<String, Object> medicine) {

@@ -366,121 +366,148 @@ public class PharmacyActivity extends AppCompatActivity {
         updateDashboardData();
     }
 
+    private interface OnPharmacyLoadedListener {
+        void onLoaded(com.google.firebase.firestore.DocumentSnapshot doc);
+    }
+
+    private void loadPharmacyDoc(String userId, OnPharmacyLoadedListener listener) {
+        db.collection("Pharmacies").document(userId).get().addOnSuccessListener(doc -> {
+            if (doc.exists()) {
+                if (doc.getString("ownerId") == null) {
+                    db.collection("Pharmacies").document(userId).update("ownerId", userId, "role", "Pharmacy");
+                }
+                listener.onLoaded(doc);
+            } else {
+                db.collection("Pharmacies").whereEqualTo("ownerId", userId).get().addOnSuccessListener(query -> {
+                    if (!query.isEmpty()) {
+                        listener.onLoaded(query.getDocuments().get(0));
+                    } else {
+                        String userEmail = mAuth.getCurrentUser() != null ? mAuth.getCurrentUser().getEmail() : null;
+                        if (userEmail != null && !userEmail.isEmpty()) {
+                            db.collection("Pharmacies").whereEqualTo("email", userEmail).get().addOnSuccessListener(queryE -> {
+                                if (!queryE.isEmpty()) {
+                                    com.google.firebase.firestore.DocumentSnapshot eDoc = queryE.getDocuments().get(0);
+                                    eDoc.getReference().update("ownerId", userId, "role", "Pharmacy");
+                                    listener.onLoaded(eDoc);
+                                }
+                            });
+                        }
+                    }
+                });
+            }
+        });
+    }
+
     // دالة جلب البيانات الحية من Firestore وتحديث لوحة التحكم والإشعارات
     private void updateDashboardData() {
         if (mAuth.getCurrentUser() == null) return;
         String userId = mAuth.getCurrentUser().getUid();
 
-        db.collection("Pharmacies")
-                .whereEqualTo("ownerId", userId)
-                .get()
-                .addOnSuccessListener(queryDocumentSnapshots -> {
-                    if (!queryDocumentSnapshots.isEmpty()) {
-                        String phName = queryDocumentSnapshots.getDocuments().get(0).getString("pharmacyName");
-                        if (phName != null && !phName.isEmpty()) {
-                            TextView tvPharmacyName = findViewById(R.id.tv_pharmacy_name);
-                            if (tvPharmacyName != null) {
-                                tvPharmacyName.setText(phName);
+        loadPharmacyDoc(userId, pharmacyDoc -> {
+            String phName = pharmacyDoc.getString("pharmacyName");
+            if (phName == null || phName.isEmpty()) phName = pharmacyDoc.getString("fullName");
+            if (phName != null && !phName.isEmpty()) {
+                TextView tvPharmacyName = findViewById(R.id.tv_pharmacy_name);
+                if (tvPharmacyName != null) {
+                    tvPharmacyName.setText(phName);
+                }
+                getSharedPreferences("AqrabPrefs", MODE_PRIVATE).edit()
+                        .putString("pharmacy_name", phName)
+                        .putString("user_name", phName)
+                        .apply();
+            }
+
+            String pharmacyId = pharmacyDoc.getId();
+
+            // Check pending reservations count
+            db.collection("Reservations")
+                    .whereEqualTo("pharmacyId", pharmacyId)
+                    .whereEqualTo("status", "PENDING")
+                    .get()
+                    .addOnSuccessListener(resSnapshots -> {
+                        int pendingCount = resSnapshots.size();
+                        TextView badge = findViewById(R.id.tv_pending_reservations_badge);
+                        if (badge != null) {
+                            if (pendingCount > 0) {
+                                badge.setText(String.valueOf(pendingCount));
+                                badge.setVisibility(View.VISIBLE);
+                            } else {
+                                badge.setVisibility(View.GONE);
                             }
-                            getSharedPreferences("AqrabPrefs", MODE_PRIVATE).edit()
-                                    .putString("pharmacy_name", phName)
-                                    .putString("user_name", phName)
-                                    .apply();
+                        }
+                    });
+
+            db.collection("Pharmacies").document(pharmacyId)
+                    .collection("Inventory")
+                    .get()
+                    .addOnSuccessListener(inventorySnapshots -> {
+                        int total = 0;
+                        int inStockCount = 0;
+                        int lowStockCount = 0;
+                        int expiringCount = 0;
+
+                        llAlertsContainer.removeAllViews();
+                        llMedicineListContainer.removeAllViews();
+                        inventoryList.clear();
+                        LayoutInflater inflater = LayoutInflater.from(this);
+
+                        SimpleDateFormat sdf = new SimpleDateFormat("d/M/yyyy", Locale.getDefault());
+                        Calendar cal = Calendar.getInstance();
+                        cal.add(Calendar.DAY_OF_YEAR, 30);
+                        Date thirtyDaysFromNow = cal.getTime();
+
+                        for (QueryDocumentSnapshot doc : inventorySnapshots) {
+                            inventoryList.add(doc);
+
+                            total++;
+                            String name = doc.getString("name");
+                            String category = doc.getString("category");
+                            String unit = doc.getString("unit");
+
+                            int qty = getQuantity(doc);
+
+                            if (qty > 0) inStockCount++;
+
+                            boolean isLowStock = (qty > 0 && qty < 10);
+                            if (isLowStock) lowStockCount++;
+
+                            boolean isExpiring = false;
+                            String expiryDateStr = doc.getString("expiryDate");
+                            if (expiryDateStr != null) {
+                                try {
+                                    Date expiryDate = sdf.parse(expiryDateStr);
+                                    if (expiryDate != null && expiryDate.before(thirtyDaysFromNow)) {
+                                        isExpiring = true;
+                                        expiringCount++;
+                                    }
+                                } catch (ParseException ignored) {}
+                            }
+
+                            if (total <= 10) {
+                                addMedicineToContainer(llMedicineListContainer, doc, name, category, qty, unit, inflater, false);
+                            }
+
+                            if (isLowStock || isExpiring) {
+                                addMedicineToContainer(llAlertsContainer, doc, name, (isExpiring ? "Expiring Soon!" : "Low Stock!"), qty, unit, inflater, true);
+                            }
                         }
 
-                        String pharmacyId = queryDocumentSnapshots.getDocuments().get(0).getId();
+                        if (tvTotal != null) tvTotal.setText(String.valueOf(total));
+                        if (tvInStock != null) tvInStock.setText(String.valueOf(inStockCount));
+                        if (tvLowStock != null) tvLowStock.setText(String.valueOf(lowStockCount));
+                        if (tvExpiring != null) tvExpiring.setText(String.valueOf(expiringCount));
 
-                        // Check pending reservations count
-                        db.collection("Reservations")
-                                .whereEqualTo("pharmacyId", pharmacyId)
-                                .whereEqualTo("status", "PENDING")
-                                .get()
-                                .addOnSuccessListener(resSnapshots -> {
-                                    int pendingCount = resSnapshots.size();
-                                    TextView badge = findViewById(R.id.tv_pending_reservations_badge);
-                                    if (badge != null) {
-                                        if (pendingCount > 0) {
-                                            badge.setText(String.valueOf(pendingCount));
-                                            badge.setVisibility(View.VISIBLE);
-                                        } else {
-                                            badge.setVisibility(View.GONE);
-                                        }
-                                    }
-                                });
+                        if (llAlertsContainer.getChildCount() == 0) {
+                            TextView tvNoAlerts = new TextView(this);
+                            tvNoAlerts.setText(R.string.no_active_alerts);
+                            tvNoAlerts.setPadding(0, 10, 0, 10);
+                            llAlertsContainer.addView(tvNoAlerts);
+                        }
 
-                        db.collection("Pharmacies").document(pharmacyId)
-                                .collection("Inventory")
-                                .get()
-                                .addOnSuccessListener(inventorySnapshots -> {
-                                    int total = 0;
-                                    int inStockCount = 0;
-                                    int lowStockCount = 0;
-                                    int expiringCount = 0;
-
-                                    llAlertsContainer.removeAllViews();
-                                    llMedicineListContainer.removeAllViews();
-                                    inventoryList.clear();
-                                    LayoutInflater inflater = LayoutInflater.from(this);
-
-                                    SimpleDateFormat sdf = new SimpleDateFormat("d/M/yyyy", Locale.getDefault());
-                                    Calendar cal = Calendar.getInstance();
-                                    cal.add(Calendar.DAY_OF_YEAR, 30);
-                                    Date thirtyDaysFromNow = cal.getTime();
-
-                                    for (QueryDocumentSnapshot doc : inventorySnapshots) {
-                                        inventoryList.add(doc);
-
-                                        total++;
-                                        String name = doc.getString("name");
-                                        String category = doc.getString("category");
-                                        String unit = doc.getString("unit");
-
-                                        int qty = getQuantity(doc);
-
-                                        if (qty > 0) inStockCount++;
-
-                                        boolean isLowStock = (qty > 0 && qty < 10);
-                                        if (isLowStock) lowStockCount++;
-
-                                        boolean isExpiring = false;
-                                        String expiryDateStr = doc.getString("expiryDate");
-                                        if (expiryDateStr != null) {
-                                            try {
-                                                Date expiryDate = sdf.parse(expiryDateStr);
-                                                if (expiryDate != null && expiryDate.before(thirtyDaysFromNow)) {
-                                                    isExpiring = true;
-                                                    expiringCount++;
-                                                }
-                                            } catch (ParseException ignored) {}
-                                        }
-
-                                        if (total <= 10) {
-                                            addMedicineToContainer(llMedicineListContainer, doc, name, category, qty, unit, inflater, false);
-                                        }
-
-                                        if (isLowStock || isExpiring) {
-                                            addMedicineToContainer(llAlertsContainer, doc, name, (isExpiring ? "Expiring Soon!" : "Low Stock!"), qty, unit, inflater, true);
-                                        }
-                                    }
-
-                                    if (tvTotal != null) tvTotal.setText(String.valueOf(total));
-                                    if (tvInStock != null) tvInStock.setText(String.valueOf(inStockCount));
-                                    if (tvLowStock != null) tvLowStock.setText(String.valueOf(lowStockCount));
-                                    if (tvExpiring != null) tvExpiring.setText(String.valueOf(expiringCount));
-
-                                    if (llAlertsContainer.getChildCount() == 0) {
-                                        TextView tvNoAlerts = new TextView(this);
-                                        tvNoAlerts.setText(R.string.no_active_alerts);
-                                        tvNoAlerts.setPadding(0, 10, 0, 10);
-                                        llAlertsContainer.addView(tvNoAlerts);
-                                    }
-
-                                    // فحص بناء وتوليد الإشعارات للانتهاء والمخزون
-                                    checkAndBuildNotifications(inventorySnapshots);
-                                });
-                    }
-                })
-                .addOnFailureListener(e -> Toast.makeText(this, "Error updating dashboard", Toast.LENGTH_SHORT).show());
+                        // فحص بناء وتوليد الإشعارات للانتهاء والمخزون
+                        checkAndBuildNotifications(inventorySnapshots);
+                    });
+        });
     }
 
     // فحص وبناء قائمة الإشعارات الخاصة بالصلاحية والمخزون
@@ -768,17 +795,13 @@ public class PharmacyActivity extends AppCompatActivity {
         String userId = mAuth.getCurrentUser().getUid();
         tvHeaderEmail.setText(mAuth.getCurrentUser().getEmail());
 
-        db.collection("Pharmacies")
-                .whereEqualTo("ownerId", userId)
-                .get()
-                .addOnSuccessListener(queryDocumentSnapshots -> {
-                    if (!queryDocumentSnapshots.isEmpty()) {
-                        String pharmacyName = queryDocumentSnapshots.getDocuments().get(0).getString("pharmacyName");
-                        if (pharmacyName != null) {
-                            tvHeaderName.setText(pharmacyName);
-                        }
-                    }
-                });
+        loadPharmacyDoc(userId, doc -> {
+            String pharmacyName = doc.getString("pharmacyName");
+            if (pharmacyName == null || pharmacyName.isEmpty()) pharmacyName = doc.getString("fullName");
+            if (pharmacyName != null) {
+                tvHeaderName.setText(pharmacyName);
+            }
+        });
     }
 
     @Override

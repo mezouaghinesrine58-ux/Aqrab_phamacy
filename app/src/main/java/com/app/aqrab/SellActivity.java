@@ -74,21 +74,53 @@ public class SellActivity extends AppCompatActivity {
     private void findPharmacyAndLoadData() {
         if (mAuth.getCurrentUser() == null) return;
         String userId = mAuth.getCurrentUser().getUid();
+        String userEmail = mAuth.getCurrentUser().getEmail();
         
         progressBar.setVisibility(View.VISIBLE);
-        db.collection("Pharmacies")
-                .whereEqualTo("ownerId", userId)
-                .get()
-                .addOnSuccessListener(queryDocumentSnapshots -> {
-                    if (!queryDocumentSnapshots.isEmpty()) {
-                        // تخزين معرف الصيدلية وتحميل قائمة الأدوية
-                        pharmacyId = queryDocumentSnapshots.getDocuments().get(0).getId();
-                        loadAllInventory();
-                    } else {
-                        progressBar.setVisibility(View.GONE);
-                        Toast.makeText(this, "No pharmacy linked", Toast.LENGTH_SHORT).show();
-                    }
-                });
+        db.collection("Pharmacies").document(userId).get().addOnSuccessListener(doc -> {
+            if (doc.exists()) {
+                pharmacyId = userId;
+                if (doc.getString("ownerId") == null) {
+                    db.collection("Pharmacies").document(userId).update("ownerId", userId, "role", "Pharmacy");
+                }
+                loadAllInventory();
+            } else {
+                db.collection("Pharmacies")
+                        .whereEqualTo("ownerId", userId)
+                        .get()
+                        .addOnSuccessListener(queryDocumentSnapshots -> {
+                            if (!queryDocumentSnapshots.isEmpty()) {
+                                pharmacyId = queryDocumentSnapshots.getDocuments().get(0).getId();
+                                loadAllInventory();
+                            } else if (userEmail != null && !userEmail.isEmpty()) {
+                                db.collection("Pharmacies").whereEqualTo("email", userEmail).get().addOnSuccessListener(queryE -> {
+                                    if (!queryE.isEmpty()) {
+                                        com.google.firebase.firestore.DocumentSnapshot eDoc = queryE.getDocuments().get(0);
+                                        pharmacyId = eDoc.getId();
+                                        eDoc.getReference().update("ownerId", userId, "role", "Pharmacy");
+                                        loadAllInventory();
+                                    } else {
+                                        progressBar.setVisibility(View.GONE);
+                                        Toast.makeText(this, "No pharmacy linked", Toast.LENGTH_SHORT).show();
+                                    }
+                                }).addOnFailureListener(e -> {
+                                    progressBar.setVisibility(View.GONE);
+                                    Toast.makeText(this, "Database error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                                });
+                            } else {
+                                progressBar.setVisibility(View.GONE);
+                                Toast.makeText(this, "No pharmacy linked", Toast.LENGTH_SHORT).show();
+                            }
+                        })
+                        .addOnFailureListener(e -> {
+                            progressBar.setVisibility(View.GONE);
+                            Toast.makeText(this, "Database error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        });
+            }
+        }).addOnFailureListener(e -> {
+            progressBar.setVisibility(View.GONE);
+            Toast.makeText(this, "Database error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        });
     }
 
     // جلب كافة الأدوية الموجودة في مجموعة Inventory داخل وثيقة الصيدلية

@@ -1,4 +1,5 @@
 package com.app.aqrab;
+
 import android.annotation.SuppressLint; 
 import android.app.Activity; 
 import android.content.Context;
@@ -18,6 +19,7 @@ import android.widget.TextView;
 import android.widget.Toast; 
 import androidx.activity.result.ActivityResultLauncher; 
 import androidx.activity.result.contract.ActivityResultContracts; 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity; 
 
 import com.google.android.gms.auth.api.signin.GoogleSignIn; 
@@ -34,6 +36,7 @@ import com.google.firebase.firestore.FirebaseFirestore;
 
 import java.util.HashMap;
 import java.util.Map;
+
 public class SignUpActivity extends AppCompatActivity {
 
     // كائنات Firebase للمصادقة وقاعدة البيانات
@@ -119,7 +122,6 @@ public class SignUpActivity extends AppCompatActivity {
             tvGoToLogin.setText(content);
             tvGoToLogin.setOnClickListener(v -> {
                 Intent intent = new Intent(SignUpActivity.this, LoginActivity.class); 
-                intent.putExtra("user_role", getIntent().getStringExtra("user_role")); 
                 startActivity(intent);
             });
         }
@@ -127,7 +129,6 @@ public class SignUpActivity extends AppCompatActivity {
         // معالجة الضغط على زر "Create Account"
         Button btnCreateAccount = findViewById(R.id.btn_create_account);
         btnCreateAccount.setOnClickListener(v -> {
-            String role = getIntent().getStringExtra("user_role"); // الدور المختار (مريض / صيدلية)
             String name = etFullName.getText().toString().trim(); 
             String email = etEmail.getText().toString().trim();
             String phone = etPhone.getText().toString().trim();
@@ -145,6 +146,28 @@ public class SignUpActivity extends AppCompatActivity {
                 return;
             }
 
+            // إظهار نافذة اختيار نوع الحساب قبل إنشاء الحساب
+            showRoleSelectionAndCreateAccount(btnCreateAccount, name, email, phone, password);
+        });
+    }
+
+    private void showRoleSelectionAndCreateAccount(Button btnCreateAccount, String name, String email, String phone, String password) {
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_select_role, null);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(dialogView)
+                .create();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+
+        View btnPatient = dialogView.findViewById(R.id.btn_dialog_patient);
+        View btnPharmacy = dialogView.findViewById(R.id.btn_dialog_pharmacy);
+
+        View.OnClickListener listener = v -> {
+            dialog.dismiss();
+            String selectedRole = (v.getId() == R.id.btn_dialog_patient) ? "Patient" : "Pharmacy";
+
             btnCreateAccount.setEnabled(false);
             btnCreateAccount.setText(R.string.creating_account);
 
@@ -155,7 +178,7 @@ public class SignUpActivity extends AppCompatActivity {
                             FirebaseUser user = mAuth.getCurrentUser();
                             if (user != null) {
                                 // حفظ بيانات المستخدم الإضافية في Firestore
-                                saveUserToFirestore(user.getUid(), name, email, phone, role);
+                                saveUserToFirestore(user.getUid(), name, email, phone, selectedRole);
                             }
                         } else {
                             btnCreateAccount.setEnabled(true);
@@ -164,7 +187,12 @@ public class SignUpActivity extends AppCompatActivity {
                             Toast.makeText(SignUpActivity.this, error, Toast.LENGTH_LONG).show();
                         }
                     });
-        });
+        };
+
+        btnPatient.setOnClickListener(listener);
+        btnPharmacy.setOnClickListener(listener);
+
+        dialog.show();
     }
 
     // دالة حفظ بيانات المستخدم في Firestore وحفظ نوع الدور محلياً
@@ -183,9 +211,13 @@ public class SignUpActivity extends AppCompatActivity {
             getSharedPreferences("AqrabPrefs", MODE_PRIVATE).edit()
                     .putString("user_role", "Pharmacy")
                     .putString("user_name", name)
+                    .putString("pharmacy_name", name)
                     .apply();
             db.collection("Pharmacies").document(uid).set(userData)
-                    .addOnSuccessListener(aVoid -> navigateToNext(role, name))
+                    .addOnSuccessListener(aVoid -> {
+                        db.collection("Users").document(uid).set(userData);
+                        navigateToNext(role, name);
+                    })
                     .addOnFailureListener(e -> handleError(e.getMessage()));
         } else {
             // حفظ الدور والاسم محلياً
@@ -236,26 +268,135 @@ public class SignUpActivity extends AppCompatActivity {
                 .addOnCompleteListener(this, task -> {
                     if (task.isSuccessful()) { 
                         FirebaseUser user = mAuth.getCurrentUser();
-                        String displayName = (user != null && user.getDisplayName() != null) ? user.getDisplayName() : getString(R.string.role_patient);
-                        String role = getIntent().getStringExtra("user_role");
-                        
-                        if ("Pharmacy".equals(role)) {
-                            getSharedPreferences("AqrabPrefs", MODE_PRIVATE).edit().putString("user_role", "Pharmacy").apply();
-                            Intent intent = new Intent(SignUpActivity.this, PharmacyActivity.class);
-                            intent.putExtra("PHARMACY_NAME", displayName);
-                            startActivity(intent);
-                        } else {
-                            getSharedPreferences("AqrabPrefs", MODE_PRIVATE).edit().putString("user_role", "Patient").apply();
-                            Intent intent = new Intent(SignUpActivity.this, PatientActivity.class);
-                            intent.putExtra("is_new_user", true);
-                            intent.putExtra("user_name", displayName);
-                            startActivity(intent);
+                        if (user != null) {
+                            String displayName = (user.getDisplayName() != null) ? user.getDisplayName() : "User";
+                            String email = (user.getEmail() != null) ? user.getEmail() : "";
+                            checkUserRoleAndNavigate(user.getUid(), displayName, email);
                         }
-                        finish();
                     } else {
                         Toast.makeText(SignUpActivity.this, "Authentication failed", Toast.LENGTH_SHORT).show();
                     }
                 });
+    }
+
+    private void checkUserRoleAndNavigate(String userId, String defaultName, String email) {
+        android.content.SharedPreferences prefs = getSharedPreferences("AqrabPrefs", MODE_PRIVATE);
+        
+        // 1. البحث أولاً في مجموعة الصيدليات "Pharmacies" بالوثيقة المباشرة
+        db.collection("Pharmacies").document(userId).get().addOnSuccessListener(docP -> {
+            if (docP.exists()) {
+                navigateToPharmacy(prefs, docP, userId, defaultName);
+            } else {
+                // 2. البحث في مجموعة "Pharmacies" عبر ownerId
+                db.collection("Pharmacies").whereEqualTo("ownerId", userId).get().addOnSuccessListener(queryP -> {
+                    if (!queryP.isEmpty()) {
+                        navigateToPharmacy(prefs, queryP.getDocuments().get(0), userId, defaultName);
+                    } else {
+                        // 3. البحث في مجموعة "Pharmacies" عبر البريد الإلكتروني
+                        if (!TextUtils.isEmpty(email)) {
+                            db.collection("Pharmacies").whereEqualTo("email", email).get().addOnSuccessListener(queryE -> {
+                                if (!queryE.isEmpty()) {
+                                    com.google.firebase.firestore.DocumentSnapshot eDoc = queryE.getDocuments().get(0);
+                                    eDoc.getReference().update("ownerId", userId, "role", "Pharmacy");
+                                    navigateToPharmacy(prefs, eDoc, userId, defaultName);
+                                } else {
+                                    checkUsersCollection(prefs, userId, defaultName, email);
+                                }
+                            }).addOnFailureListener(e -> checkUsersCollection(prefs, userId, defaultName, email));
+                        } else {
+                            checkUsersCollection(prefs, userId, defaultName, email);
+                        }
+                    }
+                }).addOnFailureListener(e -> checkUsersCollection(prefs, userId, defaultName, email));
+            }
+        }).addOnFailureListener(e -> checkUsersCollection(prefs, userId, defaultName, email));
+    }
+
+    private void navigateToPharmacy(android.content.SharedPreferences prefs, com.google.firebase.firestore.DocumentSnapshot docP, String userId, String defaultName) {
+        String fetchedPName = docP.getString("pharmacyName");
+        if (TextUtils.isEmpty(fetchedPName)) fetchedPName = docP.getString("fullName");
+        String pName = TextUtils.isEmpty(fetchedPName) ? defaultName : fetchedPName;
+
+        if (docP.getString("ownerId") == null) {
+            docP.getReference().update("ownerId", userId, "role", "Pharmacy");
+        }
+
+        prefs.edit()
+                .putString("user_role", "Pharmacy")
+                .putString("user_name", pName)
+                .putString("pharmacy_name", pName)
+                .apply();
+
+        Intent intent = new Intent(SignUpActivity.this, PharmacyActivity.class);
+        intent.putExtra("PHARMACY_NAME", pName);
+        startActivity(intent);
+        finish();
+    }
+
+    private void checkUsersCollection(android.content.SharedPreferences prefs, String userId, String defaultName, String email) {
+        db.collection("Users").document(userId).get().addOnSuccessListener(doc -> {
+            if (doc.exists()) {
+                String role = doc.getString("role");
+                if ("Pharmacy".equalsIgnoreCase(role)) {
+                    String pName = doc.getString("pharmacyName");
+                    if (TextUtils.isEmpty(pName)) pName = doc.getString("fullName");
+                    if (TextUtils.isEmpty(pName)) pName = defaultName;
+
+                    prefs.edit()
+                            .putString("user_role", "Pharmacy")
+                            .putString("user_name", pName)
+                            .putString("pharmacy_name", pName)
+                            .apply();
+
+                    Intent intent = new Intent(SignUpActivity.this, PharmacyActivity.class);
+                    intent.putExtra("PHARMACY_NAME", pName);
+                    startActivity(intent);
+                    finish();
+                } else {
+                    String fetchedName = doc.getString("fullName");
+                    String name = TextUtils.isEmpty(fetchedName) ? defaultName : fetchedName;
+
+                    prefs.edit()
+                            .putString("user_role", "Patient")
+                            .putString("user_name", name)
+                            .apply();
+
+                    Intent intent = new Intent(SignUpActivity.this, PatientActivity.class);
+                    intent.putExtra("user_name", name);
+                    startActivity(intent);
+                    finish();
+                }
+            } else {
+                showRoleSelectionDialogForGoogle(userId, defaultName, email);
+            }
+        }).addOnFailureListener(e -> showRoleSelectionDialogForGoogle(userId, defaultName, email));
+    }
+
+    private void showRoleSelectionDialogForGoogle(String userId, String defaultName, String email) {
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_select_role, null);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(dialogView)
+                .setCancelable(false)
+                .create();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+
+        View btnPatient = dialogView.findViewById(R.id.btn_dialog_patient);
+        View btnPharmacy = dialogView.findViewById(R.id.btn_dialog_pharmacy);
+
+        btnPatient.setOnClickListener(v -> {
+            dialog.dismiss();
+            saveUserToFirestore(userId, defaultName, email, "", "Patient");
+        });
+
+        btnPharmacy.setOnClickListener(v -> {
+            dialog.dismiss();
+            saveUserToFirestore(userId, defaultName, email, "", "Pharmacy");
+        });
+
+        dialog.show();
     }
 
     // دالة مساعدة لتبديل رؤية كلمة السر (إظهار/إخفاء)

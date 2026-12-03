@@ -126,51 +126,79 @@ public class WorkingHoursActivity extends AppCompatActivity {
             et.setOnClickListener(timeListener);
         }
     }
-    private void loadWorkingHours() {
-        // التأكد من أن المستخدم مسجل دخوله حالياً
-        if (mAuth.getCurrentUser() == null) return;
-        
-        // الحصول على المعرف الفريد للمستخدم (الصيدلي)
-        String userId = mAuth.getCurrentUser().getUid();
-
-        // البحث في مجموعة "Pharmacies" عن الوثيقة التي تطابق ownerId الخاص بالمستخدم
-        db.collection("Pharmacies")
-                .whereEqualTo("ownerId", userId)
-                .get()
-                .addOnSuccessListener(queryDocumentSnapshots -> {
-                    // التحقق مما إذا تم العثور على وثيقة صيدلية
-                    if (!queryDocumentSnapshots.isEmpty()) {
-                        // استخراج خريطة البيانات "workingHours" من الوثيقة الأولى المسترجعة
-                        Map<String, Object> hours = (Map<String, Object>) queryDocumentSnapshots.getDocuments().get(0).get("workingHours");
-                        if (hours != null) {
-                            // تحديث حالة مربع الاختيار 24/7
-                            cbOpen247.setChecked(Boolean.TRUE.equals(hours.get("open247")));
-                            
-                            // تعبئة حقول النص بالقيم المسترجعة من قاعدة البيانات (أوقات الفتح والإغلاق)
-                            etSatOpen.setText((String) hours.get("sat_open"));
-                            etSatClose.setText((String) hours.get("sat_close"));
-                            etSunOpen.setText((String) hours.get("sun_open"));
-                            etSunClose.setText((String) hours.get("sun_close"));
-                            etMonOpen.setText((String) hours.get("mon_open"));
-                            etMonClose.setText((String) hours.get("mon_close"));
-                            etTueOpen.setText((String) hours.get("tue_open"));
-                            etTueClose.setText((String) hours.get("tue_close"));
-                            etWedOpen.setText((String) hours.get("wed_open"));
-                            etWedClose.setText((String) hours.get("wed_close"));
-                            etThuOpen.setText((String) hours.get("thu_open"));
-                            etThuClose.setText((String) hours.get("thu_close"));
-                            etFriOpen.setText((String) hours.get("fri_open"));
-                            etFriClose.setText((String) hours.get("fri_close"));
-                        }
-                    }
-                });
+    private interface OnPharmacyDocFound {
+        void onFound(com.google.firebase.firestore.DocumentSnapshot doc);
     }
-    private void saveWorkingHours() {
-        // التحقق من حالة تسجيل الدخول
+
+    private void findPharmacyDoc(String userId, OnPharmacyDocFound listener) {
+        db.collection("Pharmacies").document(userId).get().addOnSuccessListener(doc -> {
+            if (doc.exists()) {
+                if (doc.getString("ownerId") == null) {
+                    db.collection("Pharmacies").document(userId).update("ownerId", userId, "role", "Pharmacy");
+                }
+                listener.onFound(doc);
+            } else {
+                db.collection("Pharmacies")
+                        .whereEqualTo("ownerId", userId)
+                        .get()
+                        .addOnSuccessListener(queryDocumentSnapshots -> {
+                            if (!queryDocumentSnapshots.isEmpty()) {
+                                listener.onFound(queryDocumentSnapshots.getDocuments().get(0));
+                            } else {
+                                String userEmail = mAuth.getCurrentUser() != null ? mAuth.getCurrentUser().getEmail() : null;
+                                if (userEmail != null && !userEmail.isEmpty()) {
+                                    db.collection("Pharmacies").whereEqualTo("email", userEmail).get().addOnSuccessListener(queryE -> {
+                                        if (!queryE.isEmpty()) {
+                                            com.google.firebase.firestore.DocumentSnapshot eDoc = queryE.getDocuments().get(0);
+                                            eDoc.getReference().update("ownerId", userId, "role", "Pharmacy");
+                                            listener.onFound(eDoc);
+                                        } else {
+                                            listener.onFound(null);
+                                        }
+                                    }).addOnFailureListener(e -> listener.onFound(null));
+                                } else {
+                                    listener.onFound(null);
+                                }
+                            }
+                        })
+                        .addOnFailureListener(e -> listener.onFound(null));
+            }
+        }).addOnFailureListener(e -> listener.onFound(null));
+    }
+
+    private void loadWorkingHours() {
         if (mAuth.getCurrentUser() == null) return;
         String userId = mAuth.getCurrentUser().getUid();
 
-        // تجميع كافة المدخلات في خريطة (HashMap) ليتم حفظها ككائن واحد في Firestore
+        findPharmacyDoc(userId, doc -> {
+            if (doc != null) {
+                Map<String, Object> hours = (Map<String, Object>) doc.get("workingHours");
+                if (hours != null) {
+                    cbOpen247.setChecked(Boolean.TRUE.equals(hours.get("open247")));
+                    
+                    etSatOpen.setText((String) hours.get("sat_open"));
+                    etSatClose.setText((String) hours.get("sat_close"));
+                    etSunOpen.setText((String) hours.get("sun_open"));
+                    etSunClose.setText((String) hours.get("sun_close"));
+                    etMonOpen.setText((String) hours.get("mon_open"));
+                    etMonClose.setText((String) hours.get("mon_close"));
+                    etTueOpen.setText((String) hours.get("tue_open"));
+                    etTueClose.setText((String) hours.get("tue_close"));
+                    etWedOpen.setText((String) hours.get("wed_open"));
+                    etWedClose.setText((String) hours.get("wed_close"));
+                    etThuOpen.setText((String) hours.get("thu_open"));
+                    etThuClose.setText((String) hours.get("thu_close"));
+                    etFriOpen.setText((String) hours.get("fri_open"));
+                    etFriClose.setText((String) hours.get("fri_close"));
+                }
+            }
+        });
+    }
+
+    private void saveWorkingHours() {
+        if (mAuth.getCurrentUser() == null) return;
+        String userId = mAuth.getCurrentUser().getUid();
+
         Map<String, Object> hours = new HashMap<>();
         hours.put("open247", cbOpen247.isChecked());
         hours.put("sat_open", etSatOpen.getText().toString());
@@ -188,27 +216,20 @@ public class WorkingHoursActivity extends AppCompatActivity {
         hours.put("fri_open", etFriOpen.getText().toString());
         hours.put("fri_close", etFriClose.getText().toString());
 
-        // العثور على وثيقة الصيدلية الخاصة بالمستخدم لتحديثها
-        db.collection("Pharmacies")
-                .whereEqualTo("ownerId", userId)
-                .get()
-                .addOnSuccessListener(queryDocumentSnapshots -> {
-                    if (!queryDocumentSnapshots.isEmpty()) {
-                        // الحصول على معرف الوثيقة (Document ID)
-                        String docId = queryDocumentSnapshots.getDocuments().get(0).getId();
-                        
-                        // تنفيذ عملية التحديث لحقل "workingHours" فقط
-                        db.collection("Pharmacies").document(docId)
-                                .update("workingHours", hours)
-                                .addOnSuccessListener(aVoid -> {
-                                    // إظهار رسالة نجاح وإغلاق النشاط
-                                    Toast.makeText(this, "working hours were successfully saved", Toast.LENGTH_SHORT).show();
-                                    finish();
-                                })
-                                .addOnFailureListener(e -> 
-                                    // إظهار رسالة خطأ في حال فشل الاتصال بقاعدة البيانات
-                                    Toast.makeText(this, "saving error" + e.getMessage(), Toast.LENGTH_SHORT).show());
-                    }
-                });
+        findPharmacyDoc(userId, doc -> {
+            if (doc != null) {
+                String docId = doc.getId();
+                db.collection("Pharmacies").document(docId)
+                        .update("workingHours", hours)
+                        .addOnSuccessListener(aVoid -> {
+                            Toast.makeText(this, "working hours were successfully saved", Toast.LENGTH_SHORT).show();
+                            finish();
+                        })
+                        .addOnFailureListener(e -> 
+                            Toast.makeText(this, "saving error: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+            } else {
+                Toast.makeText(this, "Pharmacy profile not found", Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 }

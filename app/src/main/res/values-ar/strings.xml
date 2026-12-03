@@ -170,6 +170,8 @@
     <string name="failed_reset_email">فشل إرسال بريد إعادة التعيين</string>
     <string name="enter_email_reset">يرجى إدخال بريدك الإلكتروني لإعادة تعيين كلمة المرور</string>
     <string name="select_role">يرجى اختيار نوع المستخدم أولاً</string>
+    <string name="select_role_title">اختر نوع الحساب</string>
+    <string name="select_role_subtitle">يرجى تحديد نوع حسابك للمتابعة</string>
     <string name="login_to_review">يرجى تسجيل الدخول لإضافة تقييم</string>
     <string name="select_rating">يرجى اختيار التقييم</string>
     <string name="review_posted">تم نشر التقييم بنجاح!</string>
